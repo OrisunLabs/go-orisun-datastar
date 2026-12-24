@@ -48,8 +48,8 @@ Key wiring: `cmd/server/main.go` (entry point, infra wiring, event-handler start
 - Use the Datastar Go SDK for all SSE (`PatchElementTempl`, `Redirect`, signal patches); never hand-write SSE protocol lines. Prefer server-rendered morphs > redirects > signals > `ExecuteScript` > vanilla JS. Morph targets need stable IDs.
 - Reference static assets via `internal/resources.StaticPath` in templ layouts, not hardcoded `/static/...`.
 
-## Generated files (committed, never hand-edit)
+## Generated files (never hand-edit; all but `*_templ.go` are committed)
 
-- `internal/views/*_templ.go` — from `.templ` files (`task templ`)
+- `internal/views/*_templ.go` — from `.templ` files (`task templ`); not in git, so run it in a fresh clone before `go build` or `go test`
 - `internal/dbsql/*.go` — from `queries/*.sql` + `migrations/` via sqlc zombiezen plugin (`task sqlc`)
 - `static/style.css` — from `src/input.css` (`task css`); edit `src/input.css` only

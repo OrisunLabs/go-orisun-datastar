@@ -25,6 +25,7 @@ it. Port the pattern, not the application's domain (ledger, parties, banking).
 | "Just saved" reads: the next page shows what was just saved | `internal/httpui/justsaved` |
 | Streams open only while the page is visible, and end with their element, guarded | `internal/views/datastar_helpers.go`, `docs/sse-lifecycle.md` |
 | UI kit for the markup pages share, guarded | `internal/views/kit.templ` |
+| Generated `*_templ.go` files stay out of git | `.gitignore`, `Taskfile.yml` |
 | Pool size from `POSTGRES_MAX_CONNS` | `internal/postgres/postgres.go` |
 
 ### Batched event handling
@@ -95,7 +96,7 @@ wait runs out, the redirect happens anyway, because the save has succeeded.
 ### UI kit
 
 `kit.templ` owns the markup that several pages share: `PageHeader`, `FormPanel`,
-`FormField`, `FormError`, `EmptyState`, `StatusBadge`, `Working` and
+`FormField`, `FormError`, `EmptyState`, `StatusBadge`, `Working`, `Dialog` and
 `SseIndicator`. `kit_test.go` fails when a page writes that markup itself. Add a
 component when a second page needs it, together with its rule in that test.
 Status colors go by meaning (`ToneSuccess`, `ToneOpen`, `ToneNeutral`).
@@ -106,13 +107,12 @@ Ordered so that each step makes the next one smaller.
 
 | # | Pattern | Starter today | Notes |
 | --- | --- | --- | --- |
-| 1 | Rest of the UI kit: dialogs, filters, registers with keyset pagination, detail and timeline | No page needs them yet | Add each with the first page that uses it |
+| 1 | Rest of the UI kit: filters, registers with keyset pagination, detail and timeline | No page needs them yet | Add each with the first page that uses it |
 | 2 | Orisun 0.16: events have no envelope ID; identity is `<eventType>Id` in the data | Orisun 0.14 with `EventID` | Breaking for contracts and stored events |
 | 3 | Several event boundaries: `BoundaryStore`, per-boundary manifest of events, indexes and handlers, checkpoints keyed by boundary | One boundary | Needs 2 settled first |
 | 4 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |
 | 5 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
-| 6 | Generated `*_templ.go` files left out of git | Committed | Every task must then generate first |
-| 7 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
+| 6 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
 
 ## Needs a decision
 

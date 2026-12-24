@@ -148,9 +148,10 @@ Edit `src/input.css`; do not edit `static/style.css` directly. DaisyUI is loaded
 
 ## Generated Files
 
-The repository includes generated files so the app is easy to inspect and build:
+`internal/views/*_templ.go` files are generated from templ and are not in git. Every task that compiles Go generates them first; run `task templ` before using `go build`, `go test` or an editor in a fresh clone.
 
-- `internal/views/*_templ.go` from templ
+These generated files are committed:
+
 - `internal/dbsql/*.go` from sqlc
 - `static/style.css` from Tailwind/DaisyUI
 

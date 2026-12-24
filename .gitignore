@@ -6,3 +6,6 @@
 /static/uploads/
 /AGENTS.md
 /.idea
+
+# Generated from *.templ by `task templ`
+*_templ.go
