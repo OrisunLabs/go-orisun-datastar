@@ -21,7 +21,7 @@ func note(ctx context.Context, saver eventstore.SaverV2, reader eventstore.Lates
 		return err
 	}
 	id := uuidv7.NewString()
-	_, err = saver.SaveEventsV2(ctx, []eventstore.DomainEvent{{EventID: id, EventType: noted, Data: map[string]any{"notedId": id, "topic": "a"}}},
+	_, err = saver.SaveEventsV2(ctx, []eventstore.DomainEvent{{EventType: noted, Data: map[string]any{"notedId": id, "topic": "a"}}},
 		[]eventstore.ConsistencyObservation{{Query: eventstore.Query{Criteria: criteria}, Position: latest.ContextPosition}})
 	return err
 }

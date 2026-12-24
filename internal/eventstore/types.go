@@ -52,8 +52,11 @@ type Query struct {
 	Criteria []Criterion `json:"criteria"`
 }
 
+// DomainEvent is one fact to save, or as read. It has no identity of its own:
+// Orisun identifies an occurrence by its position and a save by its write ID. A
+// fact's identity is the <eventType>Id field of its data, read through the
+// decoder of its contract.
 type DomainEvent struct {
-	EventID   string         `json:"eventId"`
 	EventType string         `json:"eventType"`
 	Data      map[string]any `json:"data"`
 	Metadata  map[string]any `json:"metadata,omitempty"`

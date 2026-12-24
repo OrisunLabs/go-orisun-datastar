@@ -73,12 +73,12 @@ func loadReopenTodosContext(ctx context.Context, command ReopenTodosCommand, ret
 		return nil, err
 	}
 	model.consistency = []eventstore.ConsistencyObservation{{Query: query, Position: latest.ContextPosition}}
-	// Receipt criteria use the envelope ID without an owner filter so a reused
+	// Receipt criteria use the event's own ID without an owner filter so a reused
 	// operation ID for another todo/user cannot masquerade as an absent outcome.
 	for _, result := range latest.Results {
 		operation := ""
 		for _, tag := range result.Criterion.Tags {
-			if tag.Key == "eventId" {
+			if tag.Key == TodoReopenedIDField {
 				operation = tag.Value
 			}
 		}
@@ -90,7 +90,7 @@ func loadReopenTodosContext(ctx context.Context, command ReopenTodosCommand, ret
 		if err != nil {
 			return nil, err
 		}
-		if result.Event.Event.EventType != TodoReopened || result.Event.Event.EventID != operation || facts.todoID != id || facts.userID != command.UserID {
+		if result.Event.Event.EventType != TodoReopened || facts.eventID != operation || facts.todoID != id || facts.userID != command.UserID {
 			return nil, eventstore.ErrConflict
 		}
 		states[id].applied = true
@@ -100,7 +100,7 @@ func loadReopenTodosContext(ctx context.Context, command ReopenTodosCommand, ret
 	for _, result := range latest.Results {
 		receipt := false
 		for _, tag := range result.Criterion.Tags {
-			if tag.Key == "eventId" {
+			if tag.Key == TodoReopenedIDField {
 				receipt = true
 			}
 		}
@@ -159,7 +159,7 @@ func reopenTodosQuery(userID string, ids []string, operations map[string]string)
 			}
 			query.Criteria = append(query.Criteria, eventstore.Criterion{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: kind}, {Key: identity, Value: id}, {Key: TodoUserIDField, Value: userID}}})
 		}
-		query.Criteria = append(query.Criteria, eventstore.Criterion{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: TodoReopened}, {Key: "eventId", Value: operations[id]}}})
+		query.Criteria = append(query.Criteria, eventstore.Criterion{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: TodoReopened}, {Key: TodoReopenedIDField, Value: operations[id]}}})
 	}
 	return query
 }

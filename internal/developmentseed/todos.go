@@ -148,7 +148,7 @@ func seedTodos(ctx context.Context, s Store, spec userSpec, userID string) ([]To
 		}
 	}
 	if _, ok := states[2][todo.TodoRenamed]; !ok {
-		c := todo.RenameTodosCommand{UserID: userID, Operations: map[string]todo.TodoRename{spec.todoIDs[2]: {EventID: uuidv7.NewString(), Title: renamedTitle, ExpectedTitle: titles[2]}}, Metadata: metadata(spec.key, todo.TodoRenamed)}
+		c := todo.RenameTodosCommand{UserID: userID, Operations: map[string]todo.TodoRename{spec.todoIDs[2]: {TodoRenamedID: uuidv7.NewString(), Title: renamedTitle, ExpectedTitle: titles[2]}}, Metadata: metadata(spec.key, todo.TodoRenamed)}
 		if err := todo.RenameTodosCommandHandler(ctx, c, s, s); err != nil {
 			return nil, err
 		}

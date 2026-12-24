@@ -116,7 +116,7 @@ func setPasswordQuery(command SetPasswordCommand) eventstore.Query {
 	return eventstore.Query{Criteria: []eventstore.Criterion{
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: UserRegistered}, {Key: UserRegisteredIDField, Value: command.UserRegisteredID}}},
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeleted}, {Key: ScopeUserRegisteredIDField, Value: command.UserRegisteredID}}},
-		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}, {Key: "eventId", Value: command.PasswordChangedID}}},
+		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}, {Key: PasswordChangedIDField, Value: command.PasswordChangedID}}},
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}, {Key: ScopeUserRegisteredIDField, Value: command.UserRegisteredID}}},
 	}}
 }

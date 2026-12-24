@@ -17,7 +17,7 @@ func ReadPasswordResetStatus(ctx context.Context, id string, reader eventstore.L
 	if !validAuthID(id) {
 		return empty, eventstore.ErrInvalidEvent
 	}
-	first, err := reader.GetLatestByCriteria(ctx, []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordResetAuthorized}, {Key: "eventId", Value: id}}}})
+	first, err := reader.GetLatestByCriteria(ctx, []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordResetAuthorized}, {Key: PasswordResetAuthorizedIDField, Value: id}}}})
 	if err != nil {
 		return empty, err
 	}
@@ -39,7 +39,7 @@ func ReadPasswordResetStatus(ctx context.Context, id string, reader eventstore.L
 	}
 	a := authorization
 	latest, err := reader.GetLatestByCriteria(ctx, []eventstore.Criterion{
-		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}, {Key: "eventId", Value: a.OperationID}}},
+		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}, {Key: PasswordChangedIDField, Value: a.OperationID}}},
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordResetCompleted}, {Key: "scopes.passwordResetAuthorizedId", Value: id}}},
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeleted}, {Key: ScopeUserRegisteredIDField, Value: a.Scopes.UserRegisteredID}}},
 	})

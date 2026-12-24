@@ -14,7 +14,7 @@ func TestRenameTodosUsesOneWriteAndHistoricalRetryReceipts(t *testing.T) {
 	operations := map[string]TodoRename{}
 	ids := map[string]string{}
 	for id, operation := range items {
-		operations[id] = TodoRename{EventID: operation, Title: "Renamed", ExpectedTitle: "Batch todo"}
+		operations[id] = TodoRename{TodoRenamedID: operation, Title: "Renamed", ExpectedTitle: "Batch todo"}
 		ids[id] = operation
 	}
 	command := RenameTodosCommand{UserID: user, Operations: operations}
@@ -23,7 +23,7 @@ func TestRenameTodosUsesOneWriteAndHistoricalRetryReceipts(t *testing.T) {
 	}
 	assertBulkWrite(t, store, TodoRenamed, ids)
 	for id := range items {
-		if err := RenameTodosCommandHandler(t.Context(), RenameTodosCommand{UserID: user, Operations: map[string]TodoRename{id: {EventID: uuidv7.NewString(), Title: "Later", ExpectedTitle: "Renamed"}}}, store, store); err != nil {
+		if err := RenameTodosCommandHandler(t.Context(), RenameTodosCommand{UserID: user, Operations: map[string]TodoRename{id: {TodoRenamedID: uuidv7.NewString(), Title: "Later", ExpectedTitle: "Renamed"}}}, store, store); err != nil {
 			t.Fatal(err)
 		}
 		break
@@ -39,7 +39,7 @@ func TestRenameTodosRejectsStaleExpectedTitleWithoutPartialRenaming(t *testing.T
 	store, user, items := bulkTodoFixture(t, false)
 	operations := map[string]TodoRename{}
 	for id, operation := range items {
-		operations[id] = TodoRename{EventID: operation, Title: "Renamed", ExpectedTitle: "Batch todo"}
+		operations[id] = TodoRename{TodoRenamedID: operation, Title: "Renamed", ExpectedTitle: "Batch todo"}
 	}
 	for id, item := range operations {
 		item.ExpectedTitle = "Stale"
@@ -54,11 +54,11 @@ func TestRenameTodosRejectsStaleExpectedTitleWithoutPartialRenaming(t *testing.T
 func TestUnchangedRenameCannotOverwriteInterveningChange(t *testing.T) {
 	store, user, items := bulkTodoFixture(t, false)
 	for id, operation := range items {
-		unchanged := RenameTodosCommand{UserID: user, Operations: map[string]TodoRename{id: {EventID: operation, Title: "Batch todo", ExpectedTitle: "Batch todo"}}}
+		unchanged := RenameTodosCommand{UserID: user, Operations: map[string]TodoRename{id: {TodoRenamedID: operation, Title: "Batch todo", ExpectedTitle: "Batch todo"}}}
 		if err := RenameTodosCommandHandler(t.Context(), unchanged, store, store); err != nil {
 			t.Fatal(err)
 		}
-		if err := RenameTodosCommandHandler(t.Context(), RenameTodosCommand{UserID: user, Operations: map[string]TodoRename{id: {EventID: uuidv7.NewString(), Title: "Later", ExpectedTitle: "Batch todo"}}}, store, store); err != nil {
+		if err := RenameTodosCommandHandler(t.Context(), RenameTodosCommand{UserID: user, Operations: map[string]TodoRename{id: {TodoRenamedID: uuidv7.NewString(), Title: "Later", ExpectedTitle: "Batch todo"}}}, store, store); err != nil {
 			t.Fatal(err)
 		}
 		if err := RenameTodosCommandHandler(t.Context(), unchanged, store, store); !errors.Is(err, eventstore.ErrConflict) {
@@ -74,7 +74,7 @@ func TestRenameTodosRejectsConcurrentDeletionWithoutPartialRenaming(t *testing.T
 	store, user, items := bulkTodoFixture(t, false)
 	operations := map[string]TodoRename{}
 	for id, operation := range items {
-		operations[id] = TodoRename{EventID: operation, Title: "Renamed", ExpectedTitle: "Batch todo"}
+		operations[id] = TodoRename{TodoRenamedID: operation, Title: "Renamed", ExpectedTitle: "Batch todo"}
 	}
 	reader := eventstoretest.AfterRead(t, store, nil, func() {
 		for id := range items {

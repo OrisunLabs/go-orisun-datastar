@@ -294,7 +294,7 @@ func NewUserRegisteredEvent(userRegisteredID, username, emailAddress, firstName,
 	if err != nil {
 		return eventstore.DomainEvent{}, err
 	}
-	event := eventstore.DomainEvent{EventID: userRegisteredID, EventType: UserRegistered, Data: eventstore.MustData(UserRegisteredEvent{UserRegisteredID: userRegisteredID, RegisteredAt: formatEventTime(registeredAt), EmailVerifiedAt: formatEventTime(emailVerifiedAt), RegistrationDetails: details}), Metadata: metadata}
+	event := eventstore.DomainEvent{EventType: UserRegistered, Data: eventstore.MustData(UserRegisteredEvent{UserRegisteredID: userRegisteredID, RegisteredAt: formatEventTime(registeredAt), EmailVerifiedAt: formatEventTime(emailVerifiedAt), RegistrationDetails: details}), Metadata: metadata}
 	_, err = DecodeUserRegisteredEvent(event)
 	return event, err
 }
@@ -309,7 +309,6 @@ func NewUserNameChangedEvent(userNameChangedID, name string, changedAt time.Time
 		return eventstore.DomainEvent{}, err
 	}
 	event := eventstore.DomainEvent{
-		EventID:   userNameChangedID,
 		EventType: UserNameChanged,
 		Data: eventstore.MustData(UserNameChangedEvent{
 			UserNameChangedID: userNameChangedID,
@@ -329,7 +328,6 @@ func NewUserNameChangedEvent(userNameChangedID, name string, changedAt time.Time
 
 func NewEmailVerificationOTPGeneratedEvent(emailVerificationOTPGeneratedID, otpCode string, expiresAt time.Time, userRegistrationStartedID string, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   emailVerificationOTPGeneratedID,
 		EventType: EmailVerificationOTPGenerated,
 		Data: eventstore.MustData(EmailVerificationOTPGeneratedEvent{
 			EmailVerificationOTPGeneratedID: emailVerificationOTPGeneratedID,
@@ -348,7 +346,6 @@ func NewEmailVerificationOTPGeneratedEvent(emailVerificationOTPGeneratedID, otpC
 
 func NewEmailVerificationOTPValidatedEvent(emailVerificationOTPValidatedID string, validatedAt time.Time, emailVerificationOTPGeneratedID, userRegistrationStartedID string, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   emailVerificationOTPValidatedID,
 		EventType: EmailVerificationOTPValidated,
 		Data: eventstore.MustData(EmailVerificationOTPValidatedEvent{
 			EmailVerificationOTPValidatedID: emailVerificationOTPValidatedID,
@@ -369,7 +366,6 @@ func NewEmailVerificationOTPValidatedEvent(emailVerificationOTPValidatedID strin
 
 func NewEmailVerificationOTPSentEvent(emailVerificationOTPSentID string, sentAt time.Time, emailVerificationOTPGeneratedID string, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   emailVerificationOTPSentID,
 		EventType: EmailVerificationOTPSent,
 		Data: eventstore.MustData(EmailVerificationOTPSentEvent{
 			EmailVerificationOTPSentID: emailVerificationOTPSentID,
@@ -399,7 +395,6 @@ func NewPasswordResetRequestedEvent(passwordResetRequestedID, emailAddress, rese
 		return eventstore.DomainEvent{}, err
 	}
 	event := eventstore.DomainEvent{
-		EventID:   passwordResetRequestedID,
 		EventType: PasswordResetRequested,
 		Data: eventstore.MustData(PasswordResetRequestedEvent{
 			PasswordResetRequestedID: passwordResetRequestedID,
@@ -421,7 +416,6 @@ func NewPasswordResetRequestedEvent(passwordResetRequestedID, emailAddress, rese
 
 func NewPasswordResetEmailSentEvent(passwordResetEmailSentID string, sentAt time.Time, passwordResetRequestedID string, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   passwordResetEmailSentID,
 		EventType: PasswordResetEmailSent,
 		Data: eventstore.MustData(PasswordResetEmailSentEvent{
 			PasswordResetEmailSentID: passwordResetEmailSentID,
@@ -439,7 +433,6 @@ func NewPasswordResetEmailSentEvent(passwordResetEmailSentID string, sentAt time
 
 func NewPasswordResetCompletedEvent(passwordResetCompletedID string, resetAt time.Time, passwordResetRequestedID, userRegisteredID, authorizationID, passwordChangedID string, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   passwordResetCompletedID,
 		EventType: PasswordResetCompleted,
 		Data: eventstore.MustData(PasswordResetCompletedEvent{
 			PasswordResetCompletedID: passwordResetCompletedID,
@@ -462,7 +455,6 @@ func NewPasswordResetCompletedEvent(passwordResetCompletedID string, resetAt tim
 
 func NewPasswordChangedEvent(passwordChangedID string, changedAt time.Time, userRegisteredID, passwordHash string, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   passwordChangedID,
 		EventType: PasswordChanged,
 		Data: eventstore.MustData(PasswordChangedEvent{
 			PasswordChangedID: passwordChangedID,
@@ -481,7 +473,6 @@ func NewPasswordChangedEvent(passwordChangedID string, changedAt time.Time, user
 
 func NewAccountDeletionRequestedEvent(accountDeletionRequestedID string, requestedAt time.Time, authUserID, userRegisteredID, operationID string, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   accountDeletionRequestedID,
 		EventType: AccountDeletionRequested,
 		Data: eventstore.MustData(AccountDeletionRequestedEvent{
 			AccountDeletionRequestedID: accountDeletionRequestedID,
@@ -501,7 +492,6 @@ func NewAccountDeletionRequestedEvent(accountDeletionRequestedID string, request
 
 func NewAccountDeletedEvent(accountDeletedID string, deletedAt time.Time, authUserID, userRegisteredID string, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   accountDeletedID,
 		EventType: AccountDeleted,
 		Data: eventstore.MustData(AccountDeletedEvent{
 			AccountDeletedID: accountDeletedID,
@@ -529,7 +519,6 @@ func NewLoginAttemptRecordedEvent(loginAttemptRecordedID string, recordedAt time
 		return eventstore.DomainEvent{}, err
 	}
 	event := eventstore.DomainEvent{
-		EventID:   loginAttemptRecordedID,
 		EventType: LoginAttemptRecorded,
 		Data: eventstore.MustData(LoginAttemptRecordedEvent{
 			LoginAttemptRecordedID:  loginAttemptRecordedID,
@@ -738,7 +727,7 @@ func DecodeLoginAttemptRecordedEvent(event eventstore.DomainEvent) (LoginAttempt
 
 func decodeAuthPayload(event eventstore.DomainEvent, kind string, target any) error {
 	invalid := func() error { return fmt.Errorf("%w: invalid %s contract", eventstore.ErrInvalidEvent, kind) }
-	if event.EventType != kind || !validAuthID(event.EventID) {
+	if event.EventType != kind {
 		return invalid()
 	}
 	encoded, err := json.Marshal(event.Data)
@@ -756,7 +745,7 @@ func decodeAuthPayload(event eventstore.DomainEvent, kind string, target any) er
 	}
 	fields := reflect.ValueOf(target).Elem()
 	id := fields.FieldByName(kind + "ID")
-	if !id.IsValid() || id.String() != event.EventID {
+	if !id.IsValid() || !validAuthID(id.String()) {
 		return invalid()
 	}
 	return nil
@@ -863,7 +852,7 @@ type PasswordResetAuthorizationScope struct {
 }
 
 func NewPasswordResetAuthorizedEvent(id, operationID, requestID, userID, hash string, at time.Time, metadata map[string]any) (eventstore.DomainEvent, error) {
-	e := eventstore.DomainEvent{EventID: id, EventType: PasswordResetAuthorized, Data: eventstore.MustData(PasswordResetAuthorizedEvent{id, operationID, hash, formatEventTime(at), PasswordResetAuthorizationScope{requestID, userID}}), Metadata: metadata}
+	e := eventstore.DomainEvent{EventType: PasswordResetAuthorized, Data: eventstore.MustData(PasswordResetAuthorizedEvent{id, operationID, hash, formatEventTime(at), PasswordResetAuthorizationScope{requestID, userID}}), Metadata: metadata}
 	_, err := DecodePasswordResetAuthorizedEvent(e)
 	return e, err
 }
@@ -882,7 +871,7 @@ func DecodePasswordResetAuthorizedEvent(e eventstore.DomainEvent) (PasswordReset
 }
 
 func NewAccountDeletionCompletedEvent(id string, at time.Time, requestID, deletedID, authUserID, userID string, metadata map[string]any) (eventstore.DomainEvent, error) {
-	e := eventstore.DomainEvent{EventID: id, EventType: AccountDeletionCompleted, Data: eventstore.MustData(AccountDeletionCompletedEvent{AccountDeletionCompletedID: id, CompletedAt: formatEventTime(at), AuthUserID: authUserID, Scopes: AccountDeletionCompletionScope{AccountDeletionRequestedID: requestID, AccountDeletedID: deletedID, UserRegisteredID: userID}}), Metadata: metadata}
+	e := eventstore.DomainEvent{EventType: AccountDeletionCompleted, Data: eventstore.MustData(AccountDeletionCompletedEvent{AccountDeletionCompletedID: id, CompletedAt: formatEventTime(at), AuthUserID: authUserID, Scopes: AccountDeletionCompletionScope{AccountDeletionRequestedID: requestID, AccountDeletedID: deletedID, UserRegisteredID: userID}}), Metadata: metadata}
 	_, err := DecodeAccountDeletionCompletedEvent(e)
 	return e, err
 }
@@ -899,7 +888,7 @@ func NewUserRegistrationStartedEvent(id, userID, username, email, first, last st
 	if err != nil {
 		return eventstore.DomainEvent{}, err
 	}
-	e := eventstore.DomainEvent{EventID: id, EventType: UserRegistrationStarted, Data: eventstore.MustData(UserRegistrationStartedEvent{UserRegistrationStartedID: id, UserID: userID, StartedAt: formatEventTime(at), RegistrationDetails: details}), Metadata: metadata}
+	e := eventstore.DomainEvent{EventType: UserRegistrationStarted, Data: eventstore.MustData(UserRegistrationStartedEvent{UserRegistrationStartedID: id, UserID: userID, StartedAt: formatEventTime(at), RegistrationDetails: details}), Metadata: metadata}
 	_, err = DecodeUserRegistrationStartedEvent(e)
 	return e, err
 }
@@ -914,7 +903,7 @@ func DecodeUserRegistrationStartedEvent(e eventstore.DomainEvent) (UserRegistrat
 	return v, validateAuthValue(reflect.ValueOf(v), "")
 }
 func NewUserRegistrationCompletedEvent(id, registrationID, validationID, userID string, at time.Time, metadata map[string]any) (eventstore.DomainEvent, error) {
-	e := eventstore.DomainEvent{EventID: id, EventType: UserRegistrationCompleted, Data: eventstore.MustData(UserRegistrationCompletedEvent{id, formatEventTime(at), UserRegistrationCompletedScope{registrationID, validationID, userID}}), Metadata: metadata}
+	e := eventstore.DomainEvent{EventType: UserRegistrationCompleted, Data: eventstore.MustData(UserRegistrationCompletedEvent{id, formatEventTime(at), UserRegistrationCompletedScope{registrationID, validationID, userID}}), Metadata: metadata}
 	_, err := DecodeUserRegistrationCompletedEvent(e)
 	return e, err
 }
@@ -926,7 +915,7 @@ func DecodeUserRegistrationCompletedEvent(e eventstore.DomainEvent) (UserRegistr
 	return v, validateAuthValue(reflect.ValueOf(v), "")
 }
 func NewUserRegistrationFailedEvent(id, registrationID string, at time.Time, metadata map[string]any) (eventstore.DomainEvent, error) {
-	e := eventstore.DomainEvent{EventID: id, EventType: UserRegistrationFailed, Data: eventstore.MustData(UserRegistrationFailedEvent{id, formatEventTime(at), "identity_unavailable", UserRegistrationStartedScope{registrationID}}), Metadata: metadata}
+	e := eventstore.DomainEvent{EventType: UserRegistrationFailed, Data: eventstore.MustData(UserRegistrationFailedEvent{id, formatEventTime(at), "identity_unavailable", UserRegistrationStartedScope{registrationID}}), Metadata: metadata}
 	_, err := DecodeUserRegistrationFailedEvent(e)
 	return e, err
 }

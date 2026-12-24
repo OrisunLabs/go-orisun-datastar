@@ -63,8 +63,8 @@ func latest(ctx context.Context, s eventstore.LatestRetriever, criteria ...event
 	}
 	return eventstore.EventsFromLatest(result.Results), nil
 }
-func exact(ctx context.Context, s eventstore.LatestRetriever, kind, id string) (eventstore.ResolvedEvent, error) {
-	facts, err := latest(ctx, s, criterion(kind, "eventId", id))
+func exact(ctx context.Context, s eventstore.LatestRetriever, kind, idField, id string) (eventstore.ResolvedEvent, error) {
+	facts, err := latest(ctx, s, criterion(kind, idField, id))
 	if err != nil {
 		return eventstore.ResolvedEvent{}, err
 	}

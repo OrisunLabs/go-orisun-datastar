@@ -8,7 +8,6 @@ import (
 type EventHandlerMetric struct {
 	Name                  string    `json:"name"`
 	Running               bool      `json:"running"`
-	LastEventID           string    `json:"lastEventId,omitempty"`
 	LastEventType         string    `json:"lastEventType,omitempty"`
 	LastCommitPosition    int64     `json:"lastCommitPosition"`
 	LastPreparePosition   int64     `json:"lastPreparePosition"`
@@ -64,7 +63,6 @@ func (m *MemoryEventHandlerMetrics) HandlerStopped(name string) {
 func (m *MemoryEventHandlerMetrics) BatchProcessed(name string, events []ResolvedEvent) {
 	event := events[len(events)-1]
 	m.update(name, func(metric *EventHandlerMetric) {
-		metric.LastEventID = event.Event.EventID
 		metric.LastEventType = event.Event.EventType
 		metric.LastCommitPosition = event.Position.Commit
 		metric.LastPreparePosition = event.Position.Prepare
@@ -78,7 +76,6 @@ func (m *MemoryEventHandlerMetrics) BatchProcessed(name string, events []Resolve
 func (m *MemoryEventHandlerMetrics) BatchFailed(name string, events []ResolvedEvent, err error) {
 	event := events[len(events)-1]
 	m.update(name, func(metric *EventHandlerMetric) {
-		metric.LastEventID = event.Event.EventID
 		metric.LastEventType = event.Event.EventType
 		metric.LastCommitPosition = event.Position.Commit
 		metric.LastPreparePosition = event.Position.Prepare

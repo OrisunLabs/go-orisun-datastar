@@ -195,6 +195,6 @@ func requestAccountDeletionCollisionQuery(requestID, operationID string) eventst
 	return eventstore.Query{Criteria: []eventstore.Criterion{
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeletionRequested}, {Key: AccountDeletionRequestedIDField, Value: requestID}}},
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeletionRequested}, {Key: "operationId", Value: operationID}}},
-		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeleted}, {Key: "eventId", Value: operationID}}},
+		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeleted}, {Key: AccountDeletedIDField, Value: operationID}}},
 	}}
 }

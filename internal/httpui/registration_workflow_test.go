@@ -71,7 +71,7 @@ func TestHTTPRegistrationUsesPendingIdentityUntilOTPValidated(t *testing.T) {
 	if len(pending) != 1 || len(signupFacts(t, store, auth.UserRegistered)) != 0 {
 		t.Fatal("signup created accepted user")
 	}
-	id := pending[0].Event.EventID
+	id := eventstoretest.OwnID(pending[0].Event)
 	if !strings.Contains(response.Body.String(), "/register/"+id+"/validate-email") {
 		t.Fatal("signup did not redirect using workflow identity")
 	}

@@ -36,7 +36,7 @@ func RenameTodosCommandHandler(ctx context.Context, command RenameTodosCommand, 
 // TodoRename freezes the caller's expected title so an unchanged rename cannot
 // later overwrite a different title when the same intent is retried.
 type TodoRename struct {
-	EventID       string
+	TodoRenamedID string
 	Title         string
 	ExpectedTitle string
 }
@@ -60,7 +60,7 @@ func loadRenameTodosContext(ctx context.Context, command RenameTodosCommand, ret
 	ownerByOperation := make(map[string]string, len(command.Operations))
 	states := make(map[string]*renameTodosItem, len(command.Operations))
 	for id, item := range command.Operations {
-		operation := item.EventID
+		operation := item.TodoRenamedID
 		if _, err := validateTitle(item.Title); err != nil {
 			return nil, err
 		}
@@ -88,12 +88,12 @@ func loadRenameTodosContext(ctx context.Context, command RenameTodosCommand, ret
 		return nil, err
 	}
 	model.consistency = []eventstore.ConsistencyObservation{{Query: query, Position: latest.ContextPosition}}
-	// Receipt criteria use the envelope ID without an owner filter so a reused
+	// Receipt criteria use the event's own ID without an owner filter so a reused
 	// operation ID for another todo/user cannot masquerade as an absent outcome.
 	for _, result := range latest.Results {
 		operation := ""
 		for _, tag := range result.Criterion.Tags {
-			if tag.Key == "eventId" {
+			if tag.Key == TodoRenamedIDField {
 				operation = tag.Value
 			}
 		}
@@ -105,7 +105,7 @@ func loadRenameTodosContext(ctx context.Context, command RenameTodosCommand, ret
 		if err != nil {
 			return nil, err
 		}
-		if result.Event.Event.EventType != TodoRenamed || result.Event.Event.EventID != operation || facts.todoID != id || facts.userID != command.UserID {
+		if result.Event.Event.EventType != TodoRenamed || facts.eventID != operation || facts.todoID != id || facts.userID != command.UserID {
 			return nil, eventstore.ErrConflict
 		}
 		title, _ := validateTitle(command.Operations[id].Title)
@@ -119,7 +119,7 @@ func loadRenameTodosContext(ctx context.Context, command RenameTodosCommand, ret
 	for _, result := range latest.Results {
 		receipt := false
 		for _, tag := range result.Criterion.Tags {
-			if tag.Key == "eventId" {
+			if tag.Key == TodoRenamedIDField {
 				receipt = true
 			}
 		}
@@ -164,7 +164,7 @@ func loadRenameTodosContext(ctx context.Context, command RenameTodosCommand, ret
 		if state.title == title {
 			continue
 		}
-		event, err := NewTodoRenamedEvent(item.EventID, id, command.UserID, title, now, nil)
+		event, err := NewTodoRenamedEvent(item.TodoRenamedID, id, command.UserID, title, now, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -183,7 +183,7 @@ func renameTodosQuery(userID string, ids []string, operations map[string]TodoRen
 			}
 			query.Criteria = append(query.Criteria, eventstore.Criterion{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: kind}, {Key: identity, Value: id}, {Key: TodoUserIDField, Value: userID}}})
 		}
-		query.Criteria = append(query.Criteria, eventstore.Criterion{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: TodoRenamed}, {Key: "eventId", Value: operations[id].EventID}}})
+		query.Criteria = append(query.Criteria, eventstore.Criterion{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: TodoRenamed}, {Key: TodoRenamedIDField, Value: operations[id].TodoRenamedID}}})
 	}
 	return query
 }

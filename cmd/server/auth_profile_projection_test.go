@@ -9,6 +9,7 @@ import (
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/profile"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
@@ -62,7 +63,7 @@ func authProfileHistory(t *testing.T) ([]eventstore.ResolvedEvent, authProfileKe
 func TestAuthProfileSourceUsesOwningContracts(t *testing.T) {
 	history, keys := authProfileHistory(t)
 	source := authProfileSource()
-	user := history[0].Event.EventID
+	user := eventstoretest.OwnID(history[0].Event)
 	expected := []auth.AuthChange{auth.ImageInput{UserID: user, URL: "/uploads/avatar.png"}, auth.BioInput{UserID: user, Bio: "Owned bio"}, auth.HeaderImageInput{UserID: user, URL: "/uploads/header.png"}}
 	for i, event := range history[1:4] {
 		change, err := source.Decode(t.Context(), event.Event, keys)

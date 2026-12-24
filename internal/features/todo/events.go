@@ -79,7 +79,6 @@ type TodoScopes struct {
 
 func NewTodoCreatedEvent(todoID, userID, title string, createdAt time.Time, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   todoID,
 		EventType: TodoCreated,
 		Data: eventstore.MustData(TodoCreatedEvent{
 			TodoCreatedID: todoID,
@@ -95,7 +94,6 @@ func NewTodoCreatedEvent(todoID, userID, title string, createdAt time.Time, meta
 
 func NewTodoRenamedEvent(todoRenamedID, todoID, userID, title string, renamedAt time.Time, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   todoRenamedID,
 		EventType: TodoRenamed,
 		Data: eventstore.MustData(TodoRenamedEvent{
 			TodoRenamedID: todoRenamedID,
@@ -112,7 +110,6 @@ func NewTodoRenamedEvent(todoRenamedID, todoID, userID, title string, renamedAt 
 
 func NewTodoCompletedEvent(todoCompletedID, todoID, userID string, completedAt time.Time, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   todoCompletedID,
 		EventType: TodoCompleted,
 		Data: eventstore.MustData(TodoCompletedEvent{
 			TodoCompletedID: todoCompletedID,
@@ -128,7 +125,6 @@ func NewTodoCompletedEvent(todoCompletedID, todoID, userID string, completedAt t
 
 func NewTodoReopenedEvent(todoReopenedID, todoID, userID string, reopenedAt time.Time, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   todoReopenedID,
 		EventType: TodoReopened,
 		Data: eventstore.MustData(TodoReopenedEvent{
 			TodoReopenedID: todoReopenedID,
@@ -144,7 +140,6 @@ func NewTodoReopenedEvent(todoReopenedID, todoID, userID string, reopenedAt time
 
 func NewTodoDeletedEvent(todoDeletedID, todoID, userID string, deletedAt time.Time, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   todoDeletedID,
 		EventType: TodoDeleted,
 		Data: eventstore.MustData(TodoDeletedEvent{
 			TodoDeletedID: todoDeletedID,
@@ -169,10 +164,11 @@ func Channel(userID string) string {
 // decodedTodoEvent is the validated event contract used by commands and projections.
 // It carries no command decisions or database behavior.
 type decodedTodoEvent struct {
-	todoID string
-	userID string
-	title  string
-	at     time.Time
+	eventID string
+	todoID  string
+	userID  string
+	title   string
+	at      time.Time
 }
 
 func decodeTodoEvent(event eventstore.DomainEvent) (decodedTodoEvent, error) {
@@ -180,23 +176,23 @@ func decodeTodoEvent(event eventstore.DomainEvent) (decodedTodoEvent, error) {
 	case TodoCreated:
 		value, err := DecodeTodoCreatedEvent(event)
 		at, _ := time.Parse(time.RFC3339Nano, value.CreatedAt)
-		return decodedTodoEvent{value.TodoCreatedID, value.UserID, value.Title, at}, err
+		return decodedTodoEvent{value.TodoCreatedID, value.TodoCreatedID, value.UserID, value.Title, at}, err
 	case TodoRenamed:
 		value, err := DecodeTodoRenamedEvent(event)
 		at, _ := time.Parse(time.RFC3339Nano, value.RenamedAt)
-		return decodedTodoEvent{value.Scopes.TodoCreatedID, value.UserID, value.Title, at}, err
+		return decodedTodoEvent{value.TodoRenamedID, value.Scopes.TodoCreatedID, value.UserID, value.Title, at}, err
 	case TodoCompleted:
 		value, err := DecodeTodoCompletedEvent(event)
 		at, _ := time.Parse(time.RFC3339Nano, value.CompletedAt)
-		return decodedTodoEvent{value.Scopes.TodoCreatedID, value.UserID, "", at}, err
+		return decodedTodoEvent{value.TodoCompletedID, value.Scopes.TodoCreatedID, value.UserID, "", at}, err
 	case TodoReopened:
 		value, err := DecodeTodoReopenedEvent(event)
 		at, _ := time.Parse(time.RFC3339Nano, value.ReopenedAt)
-		return decodedTodoEvent{value.Scopes.TodoCreatedID, value.UserID, "", at}, err
+		return decodedTodoEvent{value.TodoReopenedID, value.Scopes.TodoCreatedID, value.UserID, "", at}, err
 	case TodoDeleted:
 		value, err := DecodeTodoDeletedEvent(event)
 		at, _ := time.Parse(time.RFC3339Nano, value.DeletedAt)
-		return decodedTodoEvent{value.Scopes.TodoCreatedID, value.UserID, "", at}, err
+		return decodedTodoEvent{value.TodoDeletedID, value.Scopes.TodoCreatedID, value.UserID, "", at}, err
 	default:
 		return decodedTodoEvent{}, fmt.Errorf("%w: unknown todo event type %q", eventstore.ErrInvalidEvent, event.EventType)
 	}
@@ -222,9 +218,6 @@ func decodePayload(event eventstore.DomainEvent, eventType string, target any) e
 	if !reflect.DeepEqual(canonical, event.Data) {
 		return fmt.Errorf("%w: missing, null or noncanonical fields in %s", eventstore.ErrInvalidEvent, eventType)
 	}
-	if !canonicalID(event.EventID) {
-		return fmt.Errorf("%w: invalid event UUID", eventstore.ErrInvalidEvent)
-	}
 	return nil
 }
 
@@ -233,8 +226,8 @@ func canonicalID(value string) bool {
 	return err == nil && parsed != uuid.Nil && parsed.String() == value
 }
 
-func validateTodoFacts(event eventstore.DomainEvent, id, user, todo, instant string, title *string) error {
-	if id != event.EventID || !canonicalID(id) || !canonicalID(user) || !canonicalID(todo) {
+func validateTodoFacts(id, user, todo, instant string, title *string) error {
+	if !canonicalID(id) || !canonicalID(user) || !canonicalID(todo) {
 		return fmt.Errorf("%w: invalid todo event identity or ancestry", eventstore.ErrInvalidEvent)
 	}
 	at, err := time.Parse(time.RFC3339Nano, instant)
@@ -252,7 +245,7 @@ func DecodeTodoCreatedEvent(event eventstore.DomainEvent) (TodoCreatedEvent, err
 	if err := decodePayload(event, TodoCreated, &value); err != nil {
 		return value, err
 	}
-	err := validateTodoFacts(event, value.TodoCreatedID, value.UserID, value.TodoCreatedID, value.CreatedAt, &value.Title)
+	err := validateTodoFacts(value.TodoCreatedID, value.UserID, value.TodoCreatedID, value.CreatedAt, &value.Title)
 	return value, err
 }
 
@@ -261,7 +254,7 @@ func DecodeTodoRenamedEvent(event eventstore.DomainEvent) (TodoRenamedEvent, err
 	if err := decodePayload(event, TodoRenamed, &value); err != nil {
 		return value, err
 	}
-	err := validateTodoFacts(event, value.TodoRenamedID, value.UserID, value.Scopes.TodoCreatedID, value.RenamedAt, &value.Title)
+	err := validateTodoFacts(value.TodoRenamedID, value.UserID, value.Scopes.TodoCreatedID, value.RenamedAt, &value.Title)
 	return value, err
 }
 
@@ -270,7 +263,7 @@ func DecodeTodoCompletedEvent(event eventstore.DomainEvent) (TodoCompletedEvent,
 	if err := decodePayload(event, TodoCompleted, &value); err != nil {
 		return value, err
 	}
-	err := validateTodoFacts(event, value.TodoCompletedID, value.UserID, value.Scopes.TodoCreatedID, value.CompletedAt, nil)
+	err := validateTodoFacts(value.TodoCompletedID, value.UserID, value.Scopes.TodoCreatedID, value.CompletedAt, nil)
 	return value, err
 }
 
@@ -279,7 +272,7 @@ func DecodeTodoReopenedEvent(event eventstore.DomainEvent) (TodoReopenedEvent, e
 	if err := decodePayload(event, TodoReopened, &value); err != nil {
 		return value, err
 	}
-	err := validateTodoFacts(event, value.TodoReopenedID, value.UserID, value.Scopes.TodoCreatedID, value.ReopenedAt, nil)
+	err := validateTodoFacts(value.TodoReopenedID, value.UserID, value.Scopes.TodoCreatedID, value.ReopenedAt, nil)
 	return value, err
 }
 
@@ -288,6 +281,6 @@ func DecodeTodoDeletedEvent(event eventstore.DomainEvent) (TodoDeletedEvent, err
 	if err := decodePayload(event, TodoDeleted, &value); err != nil {
 		return value, err
 	}
-	err := validateTodoFacts(event, value.TodoDeletedID, value.UserID, value.Scopes.TodoCreatedID, value.DeletedAt, nil)
+	err := validateTodoFacts(value.TodoDeletedID, value.UserID, value.Scopes.TodoCreatedID, value.DeletedAt, nil)
 	return value, err
 }

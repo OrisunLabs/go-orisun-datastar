@@ -189,7 +189,7 @@ func resetPasswordOperationCollisionQuery(id, operationID string) eventstore.Que
 	return eventstore.Query{Criteria: []eventstore.Criterion{
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordResetAuthorized}, {Key: PasswordResetAuthorizedIDField, Value: id}}},
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordResetAuthorized}, {Key: "operationId", Value: operationID}}},
-		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}, {Key: "eventId", Value: operationID}}},
+		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}, {Key: PasswordChangedIDField, Value: operationID}}},
 	}}
 }
 

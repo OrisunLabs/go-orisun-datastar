@@ -12,10 +12,9 @@ import (
 func TestEnvelopeSelectorsMappedAcrossReadAndWriteQueries(t *testing.T) {
 	query := Query{Criteria: []Criterion{{Tags: []Tag{
 		{Key: EventTypeField, Value: "Created"},
-		{Key: "eventId", Value: "id"},
 		{Key: "scopes.todoCreatedId", Value: "user"},
 	}}}}
-	want := []string{"__eventType", "__eventId", "scopes.todoCreatedId"}
+	want := []string{"__eventType", "scopes.todoCreatedId"}
 	for i, key := range want {
 		if got := toOrisunQuery(query).Criteria[0].Tags[i].Key; got != key {
 			t.Fatalf("write query selector: got %q, want %q", got, key)
@@ -30,8 +29,8 @@ func TestEnvelopeSelectorsMappedAcrossReadAndWriteQueries(t *testing.T) {
 }
 
 func TestLatestResultsDeduplicateOnlyFullStoredPosition(t *testing.T) {
-	first := ResolvedEvent{Position: Position{Commit: 1, Prepare: 1}, Event: DomainEvent{EventID: "same-id"}}
-	second := ResolvedEvent{Position: Position{Commit: 1, Prepare: 2}, Event: DomainEvent{EventID: "same-id"}}
+	first := ResolvedEvent{Position: Position{Commit: 1, Prepare: 1}, Event: DomainEvent{EventType: "Same"}}
+	second := ResolvedEvent{Position: Position{Commit: 1, Prepare: 2}, Event: DomainEvent{EventType: "Same"}}
 	got := EventsFromLatest([]LatestCriterionResult{{Event: &second}, {Event: &first}, {Event: &first}})
 	if !reflect.DeepEqual(got, []ResolvedEvent{first, second}) {
 		t.Fatalf("occurrences: %#v", got)

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -62,7 +63,7 @@ func TestPostgresProfilePartitionsAndReplay(t *testing.T) {
 			t.Fatal(err)
 		}
 		var bio string
-		if err := pool.QueryRow(t.Context(), "SELECT bio FROM profile_stats WHERE user_id=$1", events[0].Event.EventID).Scan(&bio); err != nil || bio != "" {
+		if err := pool.QueryRow(t.Context(), "SELECT bio FROM profile_stats WHERE user_id=$1", eventstoretest.OwnID(events[0].Event)).Scan(&bio); err != nil || bio != "" {
 			t.Fatalf("historical bio reverted cleared value: %q %v", bio, err)
 		}
 	}
@@ -86,7 +87,7 @@ func TestPostgresProfileSQLAndDecryptFailuresRollBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bad, badErr := mustProfileBio(events[0].Event.EventID, wrong)
+	bad, badErr := mustProfileBio(eventstoretest.OwnID(events[0].Event), wrong)
 	events[2].Event = projectionEvent(t, bad, badErr)
 	if _, err := ProjectBatch(t.Context(), events, repo, keys); err == nil {
 		t.Fatal("wrong-key encryption accepted")

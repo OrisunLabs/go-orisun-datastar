@@ -50,7 +50,7 @@ func TestAccountDeletionSeparateReactionsAndStableOperation(t *testing.T) {
 		}
 	}
 	deleted := resetOutcomeFacts(t, store, AccountDeleted)
-	if len(deleted) != 1 || deleted[0].Event.EventID != request.OperationID || len(effects.deleted) != 1 || len(effects.destroyed) != 1 || len(resetOutcomeFacts(t, store, AccountDeletionCompleted)) != 0 {
+	if len(deleted) != 1 || eventstoretest.OwnID(deleted[0].Event) != request.OperationID || len(effects.deleted) != 1 || len(effects.destroyed) != 1 || len(resetOutcomeFacts(t, store, AccountDeletionCompleted)) != 0 {
 		t.Fatal("execution did not retain its single-command boundary")
 	}
 	if len(eventstore.Scopes(deleted[0].Event.Data)) != 1 {
@@ -108,7 +108,7 @@ func TestConcurrentDeletionRequestsKeepOneFrozenOperation(t *testing.T) {
 		t.Fatal("concurrent requests allocated multiple committed operations")
 	}
 	id, err := RequestAccountDeletionCommandHandler(t.Context(), command, store, store)
-	if err != nil || id != requests[0].Event.EventID {
+	if err != nil || id != eventstoretest.OwnID(requests[0].Event) {
 		t.Fatalf("retry did not recover accepted request: %v", err)
 	}
 }

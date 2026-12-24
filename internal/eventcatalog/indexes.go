@@ -17,6 +17,12 @@ func BoundaryIndexes() []eventstore.BoundaryIndexDefinition {
 		{Name: "registration_started_id", Fields: []string{auth.UserRegistrationStartedIDField}, EventTypes: []string{auth.UserRegistrationStarted}},
 		{Name: "registration_user", Fields: []string{"userId"}, EventTypes: []string{auth.UserRegistrationStarted}},
 		{Name: "registration_ancestry", Fields: []string{auth.ScopeUserRegistrationStartedIDField}, EventTypes: []string{auth.EmailVerificationOTPGenerated, auth.EmailVerificationOTPValidated, auth.UserRegistrationCompleted, auth.UserRegistrationFailed}},
+		{Name: "password_changed_id", Fields: []string{auth.PasswordChangedIDField}, EventTypes: []string{auth.PasswordChanged}},
+		{Name: "account_deleted_id", Fields: []string{auth.AccountDeletedIDField}, EventTypes: []string{auth.AccountDeleted}},
+		{Name: "todo_renamed_id", Fields: []string{todo.TodoRenamedIDField}, EventTypes: []string{todo.TodoRenamed}},
+		{Name: "todo_completed_id", Fields: []string{todo.TodoCompletedIDField}, EventTypes: []string{todo.TodoCompleted}},
+		{Name: "todo_reopened_id", Fields: []string{todo.TodoReopenedIDField}, EventTypes: []string{todo.TodoReopened}},
+		{Name: "todo_deleted_id", Fields: []string{todo.TodoDeletedIDField}, EventTypes: []string{todo.TodoDeleted}},
 		{
 			Name:       "user_registered_email",
 			Fields:     []string{auth.UserRegisteredEmailHashField},

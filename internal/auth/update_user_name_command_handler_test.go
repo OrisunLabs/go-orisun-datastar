@@ -132,7 +132,7 @@ func TestNameCommandBindsReturnedFactsToRequestedUser(t *testing.T) {
 			store := eventstoretest.New(t, root, source)
 			var foreignOccurrence eventstore.ResolvedEvent
 			for _, e := range resetOutcomeFacts(t, store, kind) {
-				if e.Event.EventID == source.EventID {
+				if eventstoretest.OwnID(e.Event) == eventstoretest.OwnID(source) {
 					foreignOccurrence = e
 				}
 			}

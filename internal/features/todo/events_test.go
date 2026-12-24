@@ -34,7 +34,7 @@ func TestTodoCommandsRejectMalformedAuthority(t *testing.T) {
 			"null user":             func(data map[string]any) { data["userId"] = nil },
 			"registration ancestry": func(data map[string]any) { data["scopes"] = map[string]any{"userRegisteredId": user} },
 			"missing identity":      func(data map[string]any) { delete(data, contract.idField) },
-			"mismatched envelope":   func(data map[string]any) { data[contract.idField] = uuidv7.NewString() },
+			"noncanonical own ID":   func(data map[string]any) { data[contract.idField] = "01900000-0000-7000-8000-00000000000A" },
 			"invalid instant":       func(data map[string]any) { data[contract.timeField] = "yesterday" },
 			"offset instant":        func(data map[string]any) { data[contract.timeField] = "2026-10-26T10:00:00+01:00" },
 			"missing instant":       func(data map[string]any) { delete(data, contract.timeField) },
@@ -96,7 +96,7 @@ func TestTodoLifecycleUsesCanonicalEventContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = RenameTodosCommandHandler(t.Context(), RenameTodosCommand{UserID: user, Operations: map[string]TodoRename{createdID: {EventID: uuidv7.NewString(), Title: "Next title", ExpectedTitle: "First title"}}}, store, store); err != nil {
+	if err = RenameTodosCommandHandler(t.Context(), RenameTodosCommand{UserID: user, Operations: map[string]TodoRename{createdID: {TodoRenamedID: uuidv7.NewString(), Title: "Next title", ExpectedTitle: "First title"}}}, store, store); err != nil {
 		t.Fatal(err)
 	}
 	if err = CompleteTodosCommandHandler(t.Context(), CompleteTodosCommand{UserID: user, Operations: map[string]string{createdID: uuidv7.NewString()}}, store, store); err != nil {

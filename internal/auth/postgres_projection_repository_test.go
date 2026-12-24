@@ -203,7 +203,7 @@ func TestPostgresAuthOwnWritesAndIsolation(t *testing.T) {
 func TestPostgresAuthDecryptionFailureRollsBackPrefix(t *testing.T) {
 	events, keys := authProjectionHistory(t)
 	repo, pool := nativeAuthProjection(t)
-	id := events[0].Event.EventID
+	id := eventstoretest.OwnID(events[0].Event)
 	wrong, err := protectedpii.GenerateSubjectDataKey()
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +228,7 @@ func TestPostgresAuthUnknownPositionsAndConstraints(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := repo.WithinTransaction(t.Context(), func(ctx context.Context) error {
-		state, err := repo.Load(ctx, events[0].Event.EventID)
+		state, err := repo.Load(ctx, eventstoretest.OwnID(events[0].Event))
 		if err != nil {
 			return err
 		}

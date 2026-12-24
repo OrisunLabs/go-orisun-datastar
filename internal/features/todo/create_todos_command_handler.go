@@ -96,7 +96,7 @@ func loadCreateTodosContext(ctx context.Context, command CreateTodosCommand, ret
 func createTodosQuery(ids []string) eventstore.Query {
 	query := eventstore.Query{}
 	for _, id := range ids {
-		query.Criteria = append(query.Criteria, eventstore.Criterion{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: TodoCreated}, {Key: "eventId", Value: id}}})
+		query.Criteria = append(query.Criteria, eventstore.Criterion{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: TodoCreated}, {Key: TodoCreatedIDField, Value: id}}})
 	}
 	return query
 }

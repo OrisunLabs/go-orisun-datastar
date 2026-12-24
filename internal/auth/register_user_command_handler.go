@@ -94,7 +94,7 @@ func newAcceptedRegistrationEvent(command RegisterUserCommand, now time.Time) (e
 	if command.EmailVerifiedAt.IsZero() || command.EmailVerifiedAt.After(now) {
 		return eventstore.DomainEvent{}, eventstore.ErrInvalidEvent
 	}
-	e := eventstore.DomainEvent{EventID: command.UserRegisteredID, EventType: UserRegistered, Data: eventstore.MustData(UserRegisteredEvent{UserRegisteredID: command.UserRegisteredID, RegisteredAt: formatEventTime(now), EmailVerifiedAt: formatEventTime(command.EmailVerifiedAt), RegistrationDetails: command.RegistrationDetails})}
+	e := eventstore.DomainEvent{EventType: UserRegistered, Data: eventstore.MustData(UserRegisteredEvent{UserRegisteredID: command.UserRegisteredID, RegisteredAt: formatEventTime(now), EmailVerifiedAt: formatEventTime(command.EmailVerifiedAt), RegistrationDetails: command.RegistrationDetails})}
 	_, err := DecodeUserRegisteredEvent(e)
 	return e, err
 }

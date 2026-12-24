@@ -17,7 +17,7 @@ func TestRenameTodoCommandSkipsUnchangedTitle(t *testing.T) {
 		mustTodoEvent(NewTodoCreatedEvent("019a0000-0000-7000-8000-000000000002", "019a0000-0000-7000-8000-000000000001", "Ship starter", time.Now(), nil)),
 	)
 
-	err := RenameTodosCommandHandler(context.Background(), RenameTodosCommand{UserID: "019a0000-0000-7000-8000-000000000001", Operations: map[string]TodoRename{"019a0000-0000-7000-8000-000000000002": {EventID: uuidv7.NewString(), Title: "  Ship starter  ", ExpectedTitle: "Ship starter"}}}, store, store)
+	err := RenameTodosCommandHandler(context.Background(), RenameTodosCommand{UserID: "019a0000-0000-7000-8000-000000000001", Operations: map[string]TodoRename{"019a0000-0000-7000-8000-000000000002": {TodoRenamedID: uuidv7.NewString(), Title: "  Ship starter  ", ExpectedTitle: "Ship starter"}}}, store, store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func assertBulkWrite(t *testing.T, store *eventstore.EmbeddedOrisun, kind string
 		if err != nil {
 			t.Fatal(err)
 		}
-		if event.Event.EventID != operations[facts.todoID] {
+		if eventstoretest.OwnID(event.Event) != operations[facts.todoID] {
 			continue
 		}
 		if writeID == "" {

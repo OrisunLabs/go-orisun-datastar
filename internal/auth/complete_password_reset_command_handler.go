@@ -118,7 +118,7 @@ func loadCompletePasswordResetContext(ctx context.Context, id string, retriever 
 func completePasswordResetEffectQuery(id string) eventstore.Query {
 	return eventstore.Query{Criteria: []eventstore.Criterion{
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordResetAuthorized}, {Key: "operationId", Value: id}}},
-		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}, {Key: "eventId", Value: id}}},
+		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}, {Key: PasswordChangedIDField, Value: id}}},
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordResetCompleted}, {Key: "scopes.passwordChangedId", Value: id}}},
 	}}
 }

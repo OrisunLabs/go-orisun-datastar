@@ -26,6 +26,7 @@ it. Port the pattern, not the application's domain (ledger, parties, banking).
 | Streams open only while the page is visible, and end with their element, guarded | `internal/views/datastar_helpers.go`, `docs/sse-lifecycle.md` |
 | UI kit for the markup pages share, guarded | `internal/views/kit.templ` |
 | Generated `*_templ.go` files stay out of git | `.gitignore`, `Taskfile.yml` |
+| Events have no envelope ID: identity is `<eventType>Id` in the data, guarded | `internal/eventstore/types.go`, `selector_architecture_test.go` |
 | Pool size from `POSTGRES_MAX_CONNS` | `internal/postgres/postgres.go` |
 
 ### Batched event handling
@@ -45,6 +46,20 @@ after the whole batch succeeds, and a failed batch is retried in full.
 `schema_migration` records applied files. A database created before the ledger
 re-runs the existing idempotent files once and is then recorded. After that,
 editing an applied file does nothing on that database: add a new file instead.
+
+### Event identity
+
+Orisun 0.16 removed the envelope ID. An occurrence is identified by its position,
+a save by its write ID, and a fact by the `<eventType>Id` field of its data.
+
+- Read that ID through the contract's decoder. Tests may use `eventstoretest.OwnID`.
+- To find one event, query its type and own ID field, and declare an index for the
+  field. Nothing matches `eventId` any more, so a guard test forbids that selector.
+- Handler metadata records what a handler reacted to as type and position.
+
+PostgreSQL stores need no data migration: older events keep a hidden ID that reads
+strip. The first start replaces the read functions, and older versions cannot read
+after that. Back up, stop every node, then start the new version.
 
 ### Command clock
 
@@ -108,11 +123,10 @@ Ordered so that each step makes the next one smaller.
 | # | Pattern | Starter today | Notes |
 | --- | --- | --- | --- |
 | 1 | Rest of the UI kit: filters, registers with keyset pagination, detail and timeline | No page needs them yet | Add each with the first page that uses it |
-| 2 | Orisun 0.16: events have no envelope ID; identity is `<eventType>Id` in the data | Orisun 0.14 with `EventID` | Breaking for contracts and stored events |
-| 3 | Several event boundaries: `BoundaryStore`, per-boundary manifest of events, indexes and handlers, checkpoints keyed by boundary | One boundary | Needs 2 settled first |
-| 4 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |
-| 5 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
-| 6 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
+| 2 | Several event boundaries: `BoundaryStore`, per-boundary manifest of events, indexes and handlers, checkpoints keyed by boundary | One boundary | Changes the adapter, the catalog and the checkpoint keys |
+| 3 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |
+| 4 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
+| 5 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
 
 ## Needs a decision
 

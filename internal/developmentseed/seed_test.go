@@ -121,7 +121,7 @@ func TestSeedResumesIncompleteRegistrationAndTodoHistory(t *testing.T) {
 			}
 			after := allFacts(t, s)
 			for i := range before {
-				if before[i].Event.EventID != after[i].Event.EventID {
+				if eventstoretest.OwnID(before[i].Event) != eventstoretest.OwnID(after[i].Event) {
 					t.Fatal("partial history replaced")
 				}
 			}
@@ -169,7 +169,7 @@ func TestSeedPreservesUserEditsAndMissingKeys(t *testing.T) {
 			case "bio":
 				_, err = profile.UpdateProfileBioCommandHandler(t.Context(), profile.UpdateProfileBioCommand{UserID: u.ID, Bio: "My own biography"}, s, s, keys)
 			case "todo":
-				err = todo.RenameTodosCommandHandler(t.Context(), todo.RenameTodosCommand{UserID: u.ID, Operations: map[string]todo.TodoRename{u.Todos[0].ID: {EventID: uuidv7.NewString(), ExpectedTitle: u.Todos[0].Title, Title: "My own title"}}}, s, s)
+				err = todo.RenameTodosCommandHandler(t.Context(), todo.RenameTodosCommand{UserID: u.ID, Operations: map[string]todo.TodoRename{u.Todos[0].ID: {TodoRenamedID: uuidv7.NewString(), ExpectedTitle: u.Todos[0].Title, Title: "My own title"}}}, s, s)
 			case "missing key":
 				delete(keys, u.ID)
 			}

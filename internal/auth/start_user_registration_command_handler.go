@@ -154,8 +154,8 @@ func startUserRegistrationUserRegisteredByUsernameOrEmailQuery(usernameHash, ema
 
 func startUserRegistrationCollisionQuery(id, userID string) eventstore.Query {
 	return eventstore.Query{Criteria: []eventstore.Criterion{
-		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: UserRegistrationStarted}, {Key: "eventId", Value: id}}},
-		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: UserRegistered}, {Key: "eventId", Value: userID}}},
+		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: UserRegistrationStarted}, {Key: UserRegistrationStartedIDField, Value: id}}},
+		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: UserRegistered}, {Key: UserRegisteredIDField, Value: userID}}},
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: UserRegistrationStarted}, {Key: "userId", Value: userID}}},
 	}}
 }

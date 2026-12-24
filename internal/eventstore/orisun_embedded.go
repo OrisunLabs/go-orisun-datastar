@@ -162,7 +162,7 @@ func (s *EmbeddedOrisun) SaveEventsV2(ctx context.Context, events []DomainEvent,
 		if err := validateEventScopePayload(event.Data); err != nil {
 			return WriteResult{}, fmt.Errorf("%w: %s event: %v", ErrInvalidEvent, event.EventType, err)
 		}
-		toSave = append(toSave, orisunapi.EventWithMapTags{EventId: event.EventID, EventType: event.EventType, Data: flattenMap(event.Data), Metadata: event.Metadata})
+		toSave = append(toSave, orisunapi.EventWithMapTags{EventType: event.EventType, Data: flattenMap(event.Data), Metadata: event.Metadata})
 	}
 	observations := make([]*orisunapi.ConsistencyObservation, 0, len(consistency))
 	for _, observation := range consistency {
@@ -267,7 +267,6 @@ func fromOrisunCoreReadEvent(event coreeventstore.ReadEvent) (ResolvedEvent, err
 		WriteID:  event.WriteID,
 		Position: Position{Commit: event.Position.CommitPosition, Prepare: event.Position.PreparePosition},
 		Event: DomainEvent{
-			EventID:   event.EventID,
 			EventType: event.EventType,
 			Data:      data,
 			Metadata:  metadata,
@@ -300,7 +299,6 @@ func fromOrisunReadEvent(event orisunapi.ReadEvent) (ResolvedEvent, error) {
 		WriteID:  event.WriteId,
 		Position: Position{Commit: event.CommitPosition, Prepare: event.PreparePosition},
 		Event: DomainEvent{
-			EventID:   event.EventId,
 			EventType: event.EventType,
 			Data:      data,
 			Metadata:  metadata,
@@ -484,8 +482,6 @@ func toOrisunQueryKey(key string) string {
 	switch key {
 	case EventTypeField:
 		return "__eventType"
-	case "eventId":
-		return "__eventId"
 	default:
 		return key
 	}
@@ -507,8 +503,6 @@ func (s *EmbeddedOrisun) GetWriteContext(ctx context.Context, writeID string) (W
 				switch key {
 				case "__eventType":
 					key = EventTypeField
-				case "__eventId":
-					key = "eventId"
 				}
 				tags = append(tags, Tag{Key: key, Value: tag.Value})
 			}

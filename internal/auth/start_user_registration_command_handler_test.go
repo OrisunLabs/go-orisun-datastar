@@ -24,7 +24,7 @@ func startCandidateIDs(t *testing.T, criteria []eventstore.Criterion) (string, s
 			if tag.Key == eventstore.EventTypeField {
 				kind = tag.Value
 			}
-			if tag.Key == "eventId" {
+			if tag.Key == UserRegistrationStartedIDField || tag.Key == UserRegisteredIDField {
 				id = tag.Value
 			}
 		}

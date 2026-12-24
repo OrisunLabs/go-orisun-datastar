@@ -46,7 +46,9 @@ templ OpsMetrics(snapshot OpsDashboardSnapshot) {
 								</td>
 								<td>
 									<div>{ handler.LastEventType }</div>
-									<div class="text-xs opacity-60">{ handler.LastEventID }</div>
+									if handler.LastEventType != "" {
+										<div class="text-xs opacity-60">Position { int64Label(handler.LastCommitPosition) }</div>
+									}
 								</td>
 								<td>{ int64Label(handler.LastCheckpointCommit) }</td>
 								<td>{ int64Label(handler.ProcessedCount) }</td>
