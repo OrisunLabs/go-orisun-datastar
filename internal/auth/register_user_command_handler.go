@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
@@ -38,7 +39,7 @@ func RegisterUserCommandHandler(ctx context.Context, command RegisterUserCommand
 	if err := validateRegistrationPlaintext(ctx, command, keys); err != nil {
 		return RegisterUserResult{}, err
 	}
-	event, err := newAcceptedRegistrationEvent(command)
+	event, err := newAcceptedRegistrationEvent(command, commandclock.Now(ctx))
 	if err != nil {
 		return RegisterUserResult{}, err
 	}
@@ -56,7 +57,7 @@ type registerUserContext struct {
 }
 
 func loadRegisterUserContext(ctx context.Context, command RegisterUserCommand, retriever eventstore.LatestRetriever) (*registerUserContext, error) {
-	if _, err := newAcceptedRegistrationEvent(command); err != nil {
+	if _, err := newAcceptedRegistrationEvent(command, commandclock.Now(ctx)); err != nil {
 		return nil, err
 	}
 	query := registerUserEffectiveIdentityQuery(command.UserRegisteredID, command.UsernameHash, command.EmailHash)
@@ -89,11 +90,11 @@ func registerUserEffectiveIdentityQuery(id, usernameHash, emailHash string) even
 	}}
 }
 
-func newAcceptedRegistrationEvent(command RegisterUserCommand) (eventstore.DomainEvent, error) {
-	if command.EmailVerifiedAt.IsZero() || command.EmailVerifiedAt.After(time.Now()) {
+func newAcceptedRegistrationEvent(command RegisterUserCommand, now time.Time) (eventstore.DomainEvent, error) {
+	if command.EmailVerifiedAt.IsZero() || command.EmailVerifiedAt.After(now) {
 		return eventstore.DomainEvent{}, eventstore.ErrInvalidEvent
 	}
-	e := eventstore.DomainEvent{EventID: command.UserRegisteredID, EventType: UserRegistered, Data: eventstore.MustData(UserRegisteredEvent{UserRegisteredID: command.UserRegisteredID, RegisteredAt: formatEventTime(time.Now()), EmailVerifiedAt: formatEventTime(command.EmailVerifiedAt), RegistrationDetails: command.RegistrationDetails})}
+	e := eventstore.DomainEvent{EventID: command.UserRegisteredID, EventType: UserRegistered, Data: eventstore.MustData(UserRegisteredEvent{UserRegisteredID: command.UserRegisteredID, RegisteredAt: formatEventTime(now), EmailVerifiedAt: formatEventTime(command.EmailVerifiedAt), RegistrationDetails: command.RegistrationDetails})}
 	_, err := DecodeUserRegisteredEvent(e)
 	return e, err
 }

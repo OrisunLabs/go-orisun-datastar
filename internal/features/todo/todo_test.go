@@ -124,16 +124,3 @@ func assertBulkWrite(t *testing.T, store *eventstore.EmbeddedOrisun, kind string
 		t.Fatalf("batch observation=%#v error=%v", context, err)
 	}
 }
-
-type bulkChangeAfterRead struct {
-	*eventstore.EmbeddedOrisun
-	change func()
-}
-
-func (r *bulkChangeAfterRead) GetLatestByCriteria(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-	result, err := r.EmbeddedOrisun.GetLatestByCriteria(ctx, criteria)
-	if err == nil {
-		r.change()
-	}
-	return result, err
-}

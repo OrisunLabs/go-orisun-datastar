@@ -3,8 +3,8 @@ package todo
 import (
 	"context"
 	"sort"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 )
@@ -80,7 +80,7 @@ func loadCreateTodosContext(ctx context.Context, command CreateTodosCommand, ret
 		}
 		existing[value.TodoCreatedID] = true
 	}
-	now := time.Now()
+	now := commandclock.Now(ctx)
 	for _, id := range ids {
 		if existing[id] {
 			continue

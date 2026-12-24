@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 )
 
@@ -24,14 +25,14 @@ func TestDeleteTodosWritesOneBatchAndRetriesDeletedOutcomes(t *testing.T) {
 
 func TestDeleteTodosRejectsConcurrentReopening(t *testing.T) {
 	store, user, operations := bulkTodoFixture(t, true)
-	reader := &bulkChangeAfterRead{EmbeddedOrisun: store, change: func() {
+	reader := eventstoretest.AfterRead(t, store, nil, func() {
 		for id := range operations {
 			if err := ReopenTodosCommandHandler(t.Context(), ReopenTodosCommand{UserID: user, Operations: map[string]string{id: uuidv7.NewString()}}, store, store); err != nil {
 				t.Fatal(err)
 			}
 			break
 		}
-	}}
+	})
 	err := DeleteTodosCommandHandler(t.Context(), DeleteTodosCommand{UserID: user, Operations: operations, RequireCompleted: true}, store, reader)
 	if !errors.Is(err, eventstore.ErrConflict) || countSaved(t, store, TodoDeleted) != 0 {
 		t.Fatalf("partial concurrent clearing: %v", err)

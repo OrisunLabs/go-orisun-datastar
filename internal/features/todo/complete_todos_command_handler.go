@@ -3,8 +3,8 @@ package todo
 import (
 	"context"
 	"sort"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 )
@@ -128,7 +128,7 @@ func loadCompleteTodosContext(ctx context.Context, command CompleteTodosCommand,
 			state.deleted = true
 		}
 	}
-	now := time.Now()
+	now := commandclock.Now(ctx)
 	for _, id := range ids {
 		state := states[id]
 		if state.applied {

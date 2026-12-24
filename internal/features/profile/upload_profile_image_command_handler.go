@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"time"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 
@@ -37,9 +37,9 @@ func UploadProfileImageCommandHandler(ctx context.Context, command UploadProfile
 	url := storage.PublicURL(model.key)
 	var event eventstore.DomainEvent
 	if command.Header {
-		event, err = NewProfileHeaderImageUploadedEvent(model.eventID, url, time.Now(), command.UserID, nil)
+		event, err = NewProfileHeaderImageUploadedEvent(model.eventID, url, commandclock.Now(ctx), command.UserID, nil)
 	} else {
-		event, err = NewProfileImageUploadedEvent(model.eventID, url, time.Now(), command.UserID, nil)
+		event, err = NewProfileImageUploadedEvent(model.eventID, url, commandclock.Now(ctx), command.UserID, nil)
 	}
 	if err != nil {
 		return UploadProfileImageResult{}, err

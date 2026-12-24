@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -103,29 +102,10 @@ func TestPasswordMutationsConflictWithConcurrentCredentialChange(t *testing.T) {
 			store := eventstoretest.New(t, registeredAuthEvent(t, owner))
 			hash := authorityPasswordHash(t, "racing-secret")
 			racing := mustAuthEvent(NewPasswordChangedEvent(uuidv7.NewString(), time.Now(), owner, hash, nil))
-			read := false
-			retriever := resetLatestFunc(func(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-				latest, err := store.GetLatestByCriteria(ctx, criteria)
-				if err != nil {
-					return latest, err
+			retriever := eventstoretest.AfterRead(t, store, eventstoretest.Reading(UserRegistered), func() {
+				if _, err := store.SaveEventsV2(t.Context(), []eventstore.DomainEvent{racing}, nil); err != nil {
+					t.Fatal(err)
 				}
-				authorityRead := false
-				for _, c := range criteria {
-					for _, tag := range c.Tags {
-						if tag.Key == eventstore.EventTypeField && tag.Value == UserRegistered {
-							authorityRead = true
-						}
-					}
-				}
-				if !authorityRead {
-					return latest, nil
-				}
-				if read {
-					t.Fatal("authority was reloaded instead of guarding the accepted observation")
-				}
-				read = true
-				_, err = store.SaveEventsV2(ctx, []eventstore.DomainEvent{racing}, nil)
-				return latest, err
 			})
 			var err error
 			eventType := PasswordChanged

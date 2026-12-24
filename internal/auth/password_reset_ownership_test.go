@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -104,73 +103,14 @@ func TestResetPasswordConcurrentCompletionIsAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := eventstoretest.New(t, registeredAuthEvent(t, owner), mustAuthEvent(NewPasswordResetRequestedEvent(request, "reset@example.com", "token", time.Now().Add(time.Hour), owner, key, nil)))
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	ready := make(chan struct{}, 2)
-	release := make(chan struct{})
-	var once sync.Once
-	unblock := func() { once.Do(func() { close(release) }) }
-	defer unblock()
-	retriever := resetLatestFunc(func(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-		latest, err := store.GetLatestByCriteria(ctx, criteria)
-		if err != nil {
-			return latest, err
-		}
-		if !hasResetRequestCriterion(criteria) {
-			return latest, nil
-		}
-		ready <- struct{}{}
-		select {
-		case <-release:
-			return latest, nil
-		case <-ctx.Done():
-			return latest, ctx.Err()
-		}
-	})
-	results := make(chan error, 2)
-	for range 2 {
-		go func() {
-			_, err := AuthorizePasswordResetCommandHandler(ctx, ResetPasswordCommand{Token: "token", Password: "updated123"}, resetTokenCandidate{PasswordResetVerification{ID: request, UserID: owner}}, store, retriever)
-			results <- err
-		}()
+	authorize := func(reader eventstore.LatestRetriever) error {
+		_, err := AuthorizePasswordResetCommandHandler(t.Context(), ResetPasswordCommand{Token: "token", Password: "updated123"}, resetTokenCandidate{PasswordResetVerification{ID: request, UserID: owner}}, store, reader)
+		return err
 	}
-	for range 2 {
-		select {
-		case <-ready:
-		case <-time.After(5 * time.Second):
-			t.Fatal("commands did not reach concurrent authority reads")
-		}
-	}
-	unblock()
-	successes, conflicts := 0, 0
-	for range 2 {
-		select {
-		case err := <-results:
-			if err == nil {
-				successes++
-			} else if errors.Is(err, eventstore.ErrConflict) {
-				conflicts++
-			} else {
-				t.Fatal(err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("commands did not finish")
-		}
-	}
-	if successes != 1 || conflicts != 1 || len(resetOutcomeFacts(t, store, PasswordResetAuthorized)) != 1 {
+	eventstoretest.Race(t, store, eventstoretest.Reading(PasswordResetRequested), authorize, authorize)
+	if len(resetOutcomeFacts(t, store, PasswordResetAuthorized)) != 1 {
 		t.Fatal("concurrent reset appended more than one completion")
 	}
-}
-
-func hasResetRequestCriterion(criteria []eventstore.Criterion) bool {
-	for _, c := range criteria {
-		for _, tag := range c.Tags {
-			if tag.Key == eventstore.EventTypeField && tag.Value == PasswordResetRequested {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func TestResetAuthorizationRejectsStaleDiscoveryAndInvalidOrdering(t *testing.T) {
@@ -223,21 +163,11 @@ func TestResetAuthorizationRejectsStaleDiscoveryAndInvalidOrdering(t *testing.T)
 }
 func TestResetAuthorizationConflictsWithConcurrentDeletion(t *testing.T) {
 	store, owner, _, candidate := resetWorkflowFixture(t)
-	read := false
-	retriever := resetLatestFunc(func(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-		latest, err := store.GetLatestByCriteria(ctx, criteria)
-		if err != nil {
-			return latest, err
+	retriever := eventstoretest.AfterRead(t, store, eventstoretest.Reading(PasswordResetRequested), func() {
+		deleted := mustAuthEvent(NewAccountDeletedEvent(uuidv7.NewString(), time.Now(), owner, owner, nil))
+		if _, err := store.SaveEventsV2(t.Context(), []eventstore.DomainEvent{deleted}, nil); err != nil {
+			t.Fatal(err)
 		}
-		if hasResetRequestCriterion(criteria) {
-			if read {
-				t.Fatal("workflow authority reloaded instead of guarding observation")
-			}
-			read = true
-			deleted := mustAuthEvent(NewAccountDeletedEvent(uuidv7.NewString(), time.Now(), owner, owner, nil))
-			_, err = store.SaveEventsV2(ctx, []eventstore.DomainEvent{deleted}, nil)
-		}
-		return latest, err
 	})
 	id, err := AuthorizePasswordResetCommandHandler(t.Context(), ResetPasswordCommand{Token: "token", Password: "updated123"}, candidate, store, retriever)
 	if !errors.Is(err, eventstore.ErrConflict) || id != "" || len(resetOutcomeFacts(t, store, PasswordResetAuthorized)) != 0 {

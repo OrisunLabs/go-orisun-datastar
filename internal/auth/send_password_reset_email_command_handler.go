@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 
@@ -51,7 +51,7 @@ func SendPasswordResetEmailCommandHandler(ctx context.Context, command SendPassw
 	}
 
 	id := uuidv7.NewString()
-	sent, err := NewPasswordResetEmailSentEvent(id, time.Now(), command.PasswordResetRequestedID, nil)
+	sent, err := NewPasswordResetEmailSentEvent(id, commandclock.Now(ctx), command.PasswordResetRequestedID, nil)
 	if err != nil {
 		return err
 	}

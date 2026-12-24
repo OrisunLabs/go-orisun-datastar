@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
@@ -33,7 +34,8 @@ func GenerateEmailVerificationOTPCommandHandler(ctx context.Context, command Gen
 	if !model.registrationExists {
 		return GenerateEmailVerificationOTPResult{}, errors.New("registration start event not found")
 	}
-	if model.emailValidated || model.latestOTPExpiresAt.After(time.Now()) {
+	now := commandclock.Now(ctx)
+	if model.emailValidated || model.latestOTPExpiresAt.After(now) {
 		return GenerateEmailVerificationOTPResult{Skipped: true}, nil
 	}
 
@@ -42,7 +44,7 @@ func GenerateEmailVerificationOTPCommandHandler(ctx context.Context, command Gen
 		return GenerateEmailVerificationOTPResult{}, err
 	}
 	otpID := uuidv7.NewString()
-	expiresAt := time.Now().Add(15 * time.Minute)
+	expiresAt := now.Add(15 * time.Minute)
 	event, err := NewEmailVerificationOTPGeneratedEvent(otpID, code, expiresAt, command.UserRegistrationStartedID, nil)
 	if err != nil {
 		return GenerateEmailVerificationOTPResult{}, err

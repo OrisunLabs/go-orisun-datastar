@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
@@ -58,7 +59,8 @@ func AuthorizePasswordResetCommandHandler(ctx context.Context, command ResetPass
 		return model.authorization.PasswordResetAuthorizedID, nil
 	}
 	expiry, _ := time.Parse(time.RFC3339Nano, model.request.ExpiresAt)
-	if !time.Now().Before(expiry) {
+	now := commandclock.Now(ctx)
+	if !now.Before(expiry) {
 		return "", errors.New("password reset token expired")
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(command.Password), bcrypt.DefaultCost)
@@ -70,7 +72,7 @@ func AuthorizePasswordResetCommandHandler(ctx context.Context, command ResetPass
 	if err != nil {
 		return "", err
 	}
-	event, err := NewPasswordResetAuthorizedEvent(id, operationID, verification.ID, verification.UserID, string(hash), time.Now(), nil)
+	event, err := NewPasswordResetAuthorizedEvent(id, operationID, verification.ID, verification.UserID, string(hash), now, nil)
 	if err != nil {
 		return "", err
 	}

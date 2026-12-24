@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
@@ -31,7 +31,7 @@ func UpdateProfileBioCommandHandler(ctx context.Context, command UpdateProfileBi
 	if model.bio == model.nextBio {
 		return nil
 	}
-	event, err := NewProfileBioUpdatedEvent(model.eventID, model.nextBio, time.Now(), command.UserID, model.subjectKey, nil)
+	event, err := NewProfileBioUpdatedEvent(model.eventID, model.nextBio, commandclock.Now(ctx), command.UserID, model.subjectKey, nil)
 	if err != nil {
 		return err
 	}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 )
 
@@ -75,14 +76,14 @@ func TestRenameTodosRejectsConcurrentDeletionWithoutPartialRenaming(t *testing.T
 	for id, operation := range items {
 		operations[id] = TodoRename{EventID: operation, Title: "Renamed", ExpectedTitle: "Batch todo"}
 	}
-	reader := &bulkChangeAfterRead{EmbeddedOrisun: store, change: func() {
+	reader := eventstoretest.AfterRead(t, store, nil, func() {
 		for id := range items {
 			if err := DeleteTodosCommandHandler(t.Context(), DeleteTodosCommand{UserID: user, Operations: map[string]string{id: uuidv7.NewString()}}, store, store); err != nil {
 				t.Fatal(err)
 			}
 			break
 		}
-	}}
+	})
 	err := RenameTodosCommandHandler(t.Context(), RenameTodosCommand{UserID: user, Operations: operations}, store, reader)
 	if !errors.Is(err, eventstore.ErrConflict) || countSaved(t, store, TodoRenamed) != 0 {
 		t.Fatalf("partial concurrent rename: %v", err)

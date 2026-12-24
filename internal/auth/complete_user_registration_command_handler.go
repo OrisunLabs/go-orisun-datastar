@@ -2,10 +2,10 @@ package auth
 
 import (
 	"context"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
-	"time"
 )
 
 type CompleteUserRegistrationCommand struct {
@@ -24,7 +24,7 @@ func CompleteUserRegistrationCommandHandler(ctx context.Context, command Complet
 	if model.completed {
 		return nil
 	}
-	event, err := NewUserRegistrationCompletedEvent(uuidv7.NewString(), model.started.UserRegistrationStartedID, model.validated.EmailVerificationOTPValidatedID, model.started.UserID, time.Now(), nil)
+	event, err := NewUserRegistrationCompletedEvent(uuidv7.NewString(), model.started.UserRegistrationStartedID, model.validated.EmailVerificationOTPValidatedID, model.started.UserID, commandclock.Now(ctx), nil)
 	if err != nil {
 		return err
 	}

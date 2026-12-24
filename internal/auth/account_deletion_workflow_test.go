@@ -1,11 +1,7 @@
 package auth
 
 import (
-	"context"
-	"errors"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
@@ -102,66 +98,13 @@ func TestAccountDeletionExecutionRetriesCleanupFailure(t *testing.T) {
 }
 func TestConcurrentDeletionRequestsKeepOneFrozenOperation(t *testing.T) {
 	store, command := deletionWorkflowFixture(t)
-	ready := make(chan struct{}, 2)
-	release := make(chan struct{})
-	var once sync.Once
-	unblock := func() { once.Do(func() { close(release) }) }
-	defer unblock()
-	retriever := resetLatestFunc(func(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-		latest, err := store.GetLatestByCriteria(ctx, criteria)
-		if err != nil {
-			return latest, err
-		}
-		authority := false
-		for _, c := range criteria {
-			for _, tag := range c.Tags {
-				if tag.Key == eventstore.EventTypeField && tag.Value == UserRegistered {
-					authority = true
-				}
-			}
-		}
-		if authority {
-			ready <- struct{}{}
-			select {
-			case <-release:
-			case <-ctx.Done():
-				return latest, ctx.Err()
-			}
-		}
-		return latest, nil
-	})
-	results := make(chan error, 2)
-	for range 2 {
-		go func() {
-			_, err := RequestAccountDeletionCommandHandler(t.Context(), command, store, retriever)
-			results <- err
-		}()
+	request := func(reader eventstore.LatestRetriever) error {
+		_, err := RequestAccountDeletionCommandHandler(t.Context(), command, store, reader)
+		return err
 	}
-	for range 2 {
-		select {
-		case <-ready:
-		case <-time.After(5 * time.Second):
-			t.Fatal("requests did not reach authority")
-		}
-	}
-	unblock()
-	successes, conflicts := 0, 0
-	for range 2 {
-		select {
-		case err := <-results:
-			if err == nil {
-				successes++
-			} else if errors.Is(err, eventstore.ErrConflict) {
-				conflicts++
-			} else {
-				t.Fatal(err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("requests did not finish")
-		}
-	}
+	eventstoretest.Race(t, store, eventstoretest.Reading(UserRegistered), request, request)
 	requests := resetOutcomeFacts(t, store, AccountDeletionRequested)
-	if successes != 1 || conflicts != 1 || len(requests) != 1 {
+	if len(requests) != 1 {
 		t.Fatal("concurrent requests allocated multiple committed operations")
 	}
 	id, err := RequestAccountDeletionCommandHandler(t.Context(), command, store, store)

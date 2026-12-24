@@ -2,8 +2,8 @@ package auth
 
 import (
 	"context"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
@@ -21,7 +21,7 @@ func RecordLoginAttemptCommandHandler(ctx context.Context, command RecordLoginAt
 	if err := commandlimits.Assert(command); err != nil {
 		return err
 	}
-	model, err := newRecordLoginAttemptContext(command)
+	model, err := newRecordLoginAttemptContext(ctx, command)
 	if err != nil {
 		return err
 	}
@@ -42,9 +42,9 @@ type recordLoginAttemptContext struct {
 	consistency []eventstore.ConsistencyObservation
 }
 
-func newRecordLoginAttemptContext(command RecordLoginAttemptCommand) (*recordLoginAttemptContext, error) {
+func newRecordLoginAttemptContext(ctx context.Context, command RecordLoginAttemptCommand) (*recordLoginAttemptContext, error) {
 	eventID := uuidv7.NewString()
-	event, err := NewLoginAttemptRecordedEvent(eventID, time.Now(), command.AttemptedIdentifier, command.IPAddress, command.UserRegisteredID, command.Succeeded, nil)
+	event, err := NewLoginAttemptRecordedEvent(eventID, commandclock.Now(ctx), command.AttemptedIdentifier, command.IPAddress, command.UserRegisteredID, command.Succeeded, nil)
 	if err != nil {
 		return nil, err
 	}

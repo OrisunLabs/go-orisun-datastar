@@ -176,19 +176,11 @@ func TestNameCommandRejectsMismatchedPlaintextCommitment(t *testing.T) {
 func TestNameCommandConflictsWithConcurrentRename(t *testing.T) {
 	root, keys := nameCommandFixture(t, "Alice", "Example")
 	store := eventstoretest.New(t, root)
-	read := false
-	retriever := resetLatestFunc(func(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-		if read {
-			t.Fatal("authority reloaded instead of preserving observation")
-		}
-		read = true
-		latest, err := store.GetLatestByCriteria(ctx, criteria)
-		if err != nil {
-			return latest, err
-		}
+	retriever := eventstoretest.AfterRead(t, store, nil, func() {
 		racing := mustAuthEvent(NewUserNameChangedEvent(uuidv7.NewString(), "Racing Name", time.Now(), keys.owner, keys.key, nil))
-		_, err = store.SaveEventsV2(ctx, []eventstore.DomainEvent{racing}, nil)
-		return latest, err
+		if _, err := store.SaveEventsV2(t.Context(), []eventstore.DomainEvent{racing}, nil); err != nil {
+			t.Fatal(err)
+		}
 	})
 	if _, err := UpdateUserNameCommandHandler(t.Context(), UpdateUserNameCommand{UserRegisteredID: keys.owner, Name: "New Name"}, store, retriever, keys); !errors.Is(err, eventstore.ErrConflict) {
 		t.Fatalf("stale context accepted: %v", err)

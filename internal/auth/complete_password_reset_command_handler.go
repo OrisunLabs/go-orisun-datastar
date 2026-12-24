@@ -2,8 +2,8 @@ package auth
 
 import (
 	"context"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
@@ -26,7 +26,7 @@ func CompletePasswordResetCommandHandler(ctx context.Context, command CompletePa
 		return nil
 	}
 	a := m.authorization
-	event, err := NewPasswordResetCompletedEvent(uuidv7.NewString(), time.Now(), a.Scopes.PasswordResetRequestedID, a.Scopes.UserRegisteredID, a.PasswordResetAuthorizedID, a.OperationID, nil)
+	event, err := NewPasswordResetCompletedEvent(uuidv7.NewString(), commandclock.Now(ctx), a.Scopes.PasswordResetRequestedID, a.Scopes.UserRegisteredID, a.PasswordResetAuthorizedID, a.OperationID, nil)
 	if err != nil {
 		return err
 	}

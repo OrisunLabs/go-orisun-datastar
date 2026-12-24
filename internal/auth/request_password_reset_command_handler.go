@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
@@ -36,7 +37,7 @@ func RequestPasswordResetCommandHandler(ctx context.Context, command RequestPass
 		return RequestPasswordResetResult{}, err
 	}
 	requestID := uuidv7.NewString()
-	expiresAt := time.Now().Add(30 * time.Minute)
+	expiresAt := commandclock.Now(ctx).Add(30 * time.Minute)
 	event, err := NewPasswordResetRequestedEvent(requestID, model.email, token, expiresAt, model.userID, model.subjectKey, nil)
 	if err != nil {
 		return RequestPasswordResetResult{}, err

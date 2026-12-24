@@ -2,8 +2,8 @@ package auth
 
 import (
 	"context"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 )
@@ -25,7 +25,7 @@ func DeleteAccountCommandHandler(ctx context.Context, command DeleteAccountComma
 	if model.applied {
 		return nil
 	}
-	event, err := NewAccountDeletedEvent(command.AccountDeletedID, time.Now(), command.AuthUserID, command.UserRegisteredID, nil)
+	event, err := NewAccountDeletedEvent(command.AccountDeletedID, commandclock.Now(ctx), command.AuthUserID, command.UserRegisteredID, nil)
 	if err != nil {
 		return err
 	}

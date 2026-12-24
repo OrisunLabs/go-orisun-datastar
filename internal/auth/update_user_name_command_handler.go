@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
@@ -35,7 +35,7 @@ func UpdateUserNameCommandHandler(ctx context.Context, command UpdateUserNameCom
 		return UpdateUserNameResult{Name: model.nextName, Skipped: true}, nil
 	}
 	eventID := uuidv7.NewString()
-	event, err := NewUserNameChangedEvent(eventID, model.nextName, time.Now(), command.UserRegisteredID, model.subjectKey, nil)
+	event, err := NewUserNameChangedEvent(eventID, model.nextName, commandclock.Now(ctx), command.UserRegisteredID, model.subjectKey, nil)
 	if err != nil {
 		return UpdateUserNameResult{}, err
 	}

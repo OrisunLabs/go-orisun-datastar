@@ -98,25 +98,20 @@ func TestSeedCreatesPublicHistoriesAndRerunsWithoutWrites(t *testing.T) {
 	}
 }
 
-type interruptStore struct {
-	Store
-	kind string
-}
-
-func (s interruptStore) SaveEventsV2(ctx context.Context, events []eventstore.DomainEvent, guards []eventstore.ConsistencyObservation) (eventstore.WriteResult, error) {
-	for _, e := range events {
-		if e.EventType == s.kind {
-			return eventstore.WriteResult{}, errors.New("interrupted seed")
-		}
-	}
-	return s.Store.SaveEventsV2(ctx, events, guards)
-}
 func TestSeedResumesIncompleteRegistrationAndTodoHistory(t *testing.T) {
 	for _, kind := range []string{auth.UserRegistered, todo.TodoReopened} {
 		t.Run(kind, func(t *testing.T) {
 			s := eventstoretest.New(t)
 			keys := memoryKeys{}
-			if _, err := Seed(t.Context(), interruptStore{s, kind}, keys); err == nil {
+			interrupted := &eventstoretest.Faults{EmbeddedOrisun: s, OnSave: func(events []eventstore.DomainEvent) error {
+				for _, event := range events {
+					if event.EventType == kind {
+						return errors.New("interrupted seed")
+					}
+				}
+				return nil
+			}}
+			if _, err := Seed(t.Context(), interrupted, keys); err == nil {
 				t.Fatal("expected interruption")
 			}
 			before := allFacts(t, s)

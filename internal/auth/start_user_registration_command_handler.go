@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
@@ -48,7 +48,7 @@ func StartUserRegistrationCommandHandler(ctx context.Context, command StartUserR
 	if err != nil {
 		return StartUserRegistrationResult{}, err
 	}
-	event, err := NewUserRegistrationStartedEvent(model.registrationID, model.userID, model.username, model.email, model.firstName, model.lastName, command.YearOfBirth, string(passwordHash), time.Now(), subjectKey, nil)
+	event, err := NewUserRegistrationStartedEvent(model.registrationID, model.userID, model.username, model.email, model.firstName, model.lastName, command.YearOfBirth, string(passwordHash), commandclock.Now(ctx), subjectKey, nil)
 	if err != nil {
 		return StartUserRegistrationResult{}, err
 	}
