@@ -30,6 +30,9 @@ func (s streamTodos) List(context.Context, string) ([]views.Todo, error) {
 
 type streamProfiles struct{ version *atomic.Int64 }
 
+func (streamProfiles) ProjectionReached(context.Context, string, eventstore.Position) (bool, error) {
+	return true, nil
+}
 func (s streamProfiles) User(context.Context, string) (views.User, error) {
 	return views.User{UserRegisteredID: "user", Name: fmt.Sprintf("projected-%d", s.version.Load()), Username: "user"}, nil
 }

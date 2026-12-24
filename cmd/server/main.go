@@ -158,6 +158,7 @@ func run(ctx context.Context, stop context.CancelFunc, cfg config.Config, opts r
 
 	app := httpui.Server{
 		Sessions:               components.sessionManager,
+		Accounts:               components.authUsers,
 		RegistrationReadiness:  components.authUsers,
 		PasswordResetReadiness: components.authUsers,
 		PIIKeys:                components.piiKeys,

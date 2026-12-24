@@ -20,23 +20,32 @@ type UpdateProfileBioCommand struct {
 	Metadata eventstore.CommandMetadata
 }
 
-func UpdateProfileBioCommandHandler(ctx context.Context, command UpdateProfileBioCommand, saver eventstore.SaverV2, retriever eventstore.LatestRetriever, keys SubjectDataKeyReader) error {
+type UpdateProfileBioResult struct {
+	// Position is where the change was stored; unset when Skipped.
+	Position eventstore.Position
+	Skipped  bool
+}
+
+func UpdateProfileBioCommandHandler(ctx context.Context, command UpdateProfileBioCommand, saver eventstore.SaverV2, retriever eventstore.LatestRetriever, keys SubjectDataKeyReader) (UpdateProfileBioResult, error) {
 	if err := commandlimits.Assert(command); err != nil {
-		return err
+		return UpdateProfileBioResult{}, err
 	}
 	model, err := loadUpdateProfileBioContext(ctx, command, retriever, keys)
 	if err != nil {
-		return err
+		return UpdateProfileBioResult{}, err
 	}
 	if model.bio == model.nextBio {
-		return nil
+		return UpdateProfileBioResult{Skipped: true}, nil
 	}
 	event, err := NewProfileBioUpdatedEvent(model.eventID, model.nextBio, commandclock.Now(ctx), command.UserID, model.subjectKey, nil)
 	if err != nil {
-		return err
+		return UpdateProfileBioResult{}, err
 	}
-	_, err = eventstore.SaveCommandEventsV2(ctx, saver, command.Metadata, []eventstore.DomainEvent{event}, []eventstore.ConsistencyObservation{{Query: model.query, Position: model.position}})
-	return err
+	saved, err := eventstore.SaveCommandEventsV2(ctx, saver, command.Metadata, []eventstore.DomainEvent{event}, []eventstore.ConsistencyObservation{{Query: model.query, Position: model.position}})
+	if err != nil {
+		return UpdateProfileBioResult{}, err
+	}
+	return UpdateProfileBioResult{Position: saved.Position}, nil
 }
 
 type updateProfileBioContext struct {

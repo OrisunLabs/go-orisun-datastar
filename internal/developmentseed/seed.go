@@ -100,7 +100,7 @@ func seedBio(ctx context.Context, s Store, keys auth.SubjectPiiKeyReader, spec u
 		return err
 	}
 	if len(facts) == 0 {
-		if err := profile.UpdateProfileBioCommandHandler(ctx, profile.UpdateProfileBioCommand{UserID: u.ID, Bio: spec.bio, Metadata: metadata(spec.key, "profile-bio")}, s, s, keys); err != nil {
+		if _, err := profile.UpdateProfileBioCommandHandler(ctx, profile.UpdateProfileBioCommand{UserID: u.ID, Bio: spec.bio, Metadata: metadata(spec.key, "profile-bio")}, s, s, keys); err != nil {
 			return err
 		}
 		facts, err = latest(ctx, s, criterion(profile.ProfileBioUpdated, profile.ProfileUserIDField, u.ID))

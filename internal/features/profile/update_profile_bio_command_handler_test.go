@@ -17,10 +17,10 @@ import (
 func TestBioUpdateRoundTripUnchangedAndClearing(t *testing.T) {
 	store, user, keys := profileFixture(t)
 	command := UpdateProfileBioCommand{UserID: user, Bio: "  Hello profile  "}
-	if err := UpdateProfileBioCommandHandler(t.Context(), command, store, store, keys); err != nil {
+	if _, err := UpdateProfileBioCommandHandler(t.Context(), command, store, store, keys); err != nil {
 		t.Fatal(err)
 	}
-	if err := UpdateProfileBioCommandHandler(t.Context(), command, store, store, keys); err != nil {
+	if _, err := UpdateProfileBioCommandHandler(t.Context(), command, store, store, keys); err != nil {
 		t.Fatal(err)
 	}
 	events := profileFacts(t, store)
@@ -39,7 +39,7 @@ func TestBioUpdateRoundTripUnchangedAndClearing(t *testing.T) {
 		t.Fatalf("decrypted bio=%q error=%v", value, err)
 	}
 	command.Bio = ""
-	if err := UpdateProfileBioCommandHandler(t.Context(), command, store, store, keys); err != nil {
+	if _, err := UpdateProfileBioCommandHandler(t.Context(), command, store, store, keys); err != nil {
 		t.Fatal(err)
 	}
 	events = profileFacts(t, store)
@@ -70,7 +70,7 @@ func TestBioUpdateRejectsTamperedEncryptedHistory(t *testing.T) {
 	if _, err := store.SaveEventsV2(t.Context(), []eventstore.DomainEvent{event}, nil); err != nil {
 		t.Fatal(err)
 	}
-	err = UpdateProfileBioCommandHandler(t.Context(), UpdateProfileBioCommand{UserID: user, Bio: "After"}, store, store, keys)
+	_, err = UpdateProfileBioCommandHandler(t.Context(), UpdateProfileBioCommand{UserID: user, Bio: "After"}, store, store, keys)
 	if err == nil {
 		t.Fatal("tampered bio accepted")
 	}
@@ -82,11 +82,11 @@ func TestBioUpdateRejectsTamperedEncryptedHistory(t *testing.T) {
 func TestBioUpdateRejectsConcurrentChange(t *testing.T) {
 	store, user, keys := profileFixture(t)
 	reader := eventstoretest.AfterRead(t, store, nil, func() {
-		if err := UpdateProfileBioCommandHandler(t.Context(), UpdateProfileBioCommand{UserID: user, Bio: "Concurrent"}, store, store, keys); err != nil {
+		if _, err := UpdateProfileBioCommandHandler(t.Context(), UpdateProfileBioCommand{UserID: user, Bio: "Concurrent"}, store, store, keys); err != nil {
 			t.Fatal(err)
 		}
 	})
-	err := UpdateProfileBioCommandHandler(t.Context(), UpdateProfileBioCommand{UserID: user, Bio: "Stale"}, store, reader, keys)
+	_, err := UpdateProfileBioCommandHandler(t.Context(), UpdateProfileBioCommand{UserID: user, Bio: "Stale"}, store, reader, keys)
 	if !errors.Is(err, eventstore.ErrConflict) {
 		t.Fatalf("stale update: %v", err)
 	}

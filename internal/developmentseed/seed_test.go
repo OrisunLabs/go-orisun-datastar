@@ -167,7 +167,7 @@ func TestSeedPreservesUserEditsAndMissingKeys(t *testing.T) {
 				// An effective deletion must also defeat a stale external key cache.
 				keys[u.ID] = retained
 			case "bio":
-				err = profile.UpdateProfileBioCommandHandler(t.Context(), profile.UpdateProfileBioCommand{UserID: u.ID, Bio: "My own biography"}, s, s, keys)
+				_, err = profile.UpdateProfileBioCommandHandler(t.Context(), profile.UpdateProfileBioCommand{UserID: u.ID, Bio: "My own biography"}, s, s, keys)
 			case "todo":
 				err = todo.RenameTodosCommandHandler(t.Context(), todo.RenameTodosCommand{UserID: u.ID, Operations: map[string]todo.TodoRename{u.Todos[0].ID: {EventID: uuidv7.NewString(), ExpectedTitle: u.Todos[0].Title, Title: "My own title"}}}, s, s)
 			case "missing key":

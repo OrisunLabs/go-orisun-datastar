@@ -23,7 +23,8 @@ type UploadProfileImageCommand struct {
 }
 
 type UploadProfileImageResult struct {
-	URL string
+	URL      string
+	Position eventstore.Position
 }
 
 func UploadProfileImageCommandHandler(ctx context.Context, command UploadProfileImageCommand, saver eventstore.SaverV2, retriever eventstore.LatestRetriever, storage ObjectStore) (UploadProfileImageResult, error) {
@@ -48,10 +49,11 @@ func UploadProfileImageCommandHandler(ctx context.Context, command UploadProfile
 		return UploadProfileImageResult{}, err
 	}
 
-	if _, err := eventstore.SaveCommandEventsV2(ctx, saver, command.Metadata, []eventstore.DomainEvent{event}, []eventstore.ConsistencyObservation{{Query: model.query, Position: model.position}}); err != nil {
+	saved, err := eventstore.SaveCommandEventsV2(ctx, saver, command.Metadata, []eventstore.DomainEvent{event}, []eventstore.ConsistencyObservation{{Query: model.query, Position: model.position}})
+	if err != nil {
 		return UploadProfileImageResult{}, err
 	}
-	return UploadProfileImageResult{URL: url}, nil
+	return UploadProfileImageResult{URL: url, Position: saved.Position}, nil
 }
 
 type uploadProfileImageContext struct {

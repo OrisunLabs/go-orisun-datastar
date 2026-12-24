@@ -22,6 +22,7 @@ it. Port the pattern, not the application's domain (ledger, parties, banking).
 | All SQL outside migrations runs through sqlc, guarded | `internal/architecture` |
 | NATS subjects validated on publish and subscribe | `internal/natsbus` |
 | One migrated, isolated schema per PostgreSQL test | `internal/postgres/postgrestest` |
+| "Just saved" reads: the next page shows what was just saved | `internal/httpui/justsaved` |
 | Pool size from `POSTGRES_MAX_CONNS` | `internal/postgres/postgres.go` |
 
 ### Batched event handling
@@ -75,21 +76,34 @@ To add one: create both tables in a new migration, save the evidence row in the
 same transaction as the state, add the reset query, and list the model in
 `internal/architecture/read_models_test.go`.
 
+### Just saved
+
+A command returns once its events are stored; read models follow a moment later.
+`justsaved` closes that gap, waiting up to three seconds.
+
+- `Wait` holds a redirect after an edit. Return the stored `Position` from the
+  command and wait until the read model behind the *next page* reaches it. Name,
+  bio and image saves do this. Skip it when the command stored nothing.
+- `Read` is for the page of one record: a record that is missing gets a moment to
+  appear before the page answers 404. No page here needs it yet.
+
+Neither is needed when the current page has a live stream, as todos do. When the
+wait runs out, the redirect happens anyway, because the save has succeeded.
+
 ## To adopt
 
 Ordered so that each step makes the next one smaller.
 
 | # | Pattern | Starter today | Notes |
 | --- | --- | --- | --- |
-| 1 | "Just saved" reads: a page waits briefly for its projection instead of answering 404 | None | Small helper over the subscriber |
-| 2 | Streams open only while the page is visible, and end when their element is replaced | Streams open on load | Browsers allow six HTTP/1.1 connections per host |
-| 3 | UI component kit: page header, register, filters, keyset pagination, dialogs, forms, detail and timeline, status badges | One `components.templ` | Add guards so pages compose the kit |
-| 4 | Orisun 0.16: events have no envelope ID; identity is `<eventType>Id` in the data | Orisun 0.14 with `EventID` | Breaking for contracts and stored events |
-| 5 | Several event boundaries: `BoundaryStore`, per-boundary manifest of events, indexes and handlers, checkpoints keyed by boundary | One boundary | Needs 4 settled first |
-| 6 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |
-| 7 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
-| 8 | Generated `*_templ.go` files left out of git | Committed | Every task must then generate first |
-| 9 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
+| 1 | Streams open only while the page is visible, and end when their element is replaced | Streams open on load | Browsers allow six HTTP/1.1 connections per host |
+| 2 | UI component kit: page header, register, filters, keyset pagination, dialogs, forms, detail and timeline, status badges | One `components.templ` | Add guards so pages compose the kit |
+| 3 | Orisun 0.16: events have no envelope ID; identity is `<eventType>Id` in the data | Orisun 0.14 with `EventID` | Breaking for contracts and stored events |
+| 4 | Several event boundaries: `BoundaryStore`, per-boundary manifest of events, indexes and handlers, checkpoints keyed by boundary | One boundary | Needs 3 settled first |
+| 5 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |
+| 6 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
+| 7 | Generated `*_templ.go` files left out of git | Committed | Every task must then generate first |
+| 8 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
 
 ## Needs a decision
 

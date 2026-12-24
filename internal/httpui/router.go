@@ -37,7 +37,14 @@ type SessionManager interface {
 	SessionCookieName() string
 }
 
+// ProjectionReader reports whether a read model has applied the change saved at
+// a position to the row with the given ID.
+type ProjectionReader interface {
+	ProjectionReached(ctx context.Context, id string, position eventstore.Position) (bool, error)
+}
+
 type ProfileReader interface {
+	ProjectionReader
 	User(ctx context.Context, userRegisteredID string) (views.User, error)
 }
 
@@ -53,6 +60,7 @@ type Server struct {
 	Verifications          VerificationStore
 	Todos                  todo.TodoReadModelReader
 	Profiles               ProfileReader
+	Accounts               ProjectionReader
 	EventSaver             eventstore.SaverV2
 	EventRetriever         eventstore.Retriever
 	ProfileStorage         profile.ObjectStore

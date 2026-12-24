@@ -41,7 +41,7 @@ func TestHTTPNameCommandUsesAuthenticatedIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := eventstoretest.New(t, root, other)
-	app := Server{EventSaver: store, EventRetriever: store, PIIKeys: keys}
+	app := Server{EventSaver: store, EventRetriever: store, PIIKeys: keys, Accounts: streamProfiles{}}
 	for range 2 {
 		form := url.Values{"name": {"  Owner Updated  "}, "userId": {foreign}, "userRegisteredId": {foreign}}
 		request := httptest.NewRequest("POST", "/profile/settings/name", strings.NewReader(form.Encode()))
