@@ -18,6 +18,10 @@ it. Port the pattern, not the application's domain (ledger, parties, banking).
 | One allocator for new UUIDs, guarded | `internal/uuidv7` |
 | Commands read an injected clock, guarded | `internal/commandclock` |
 | Shared race, fault and observation helpers for command tests | `internal/eventstoretest/readers.go` |
+| Read models hold one value per column; evidence in `<owner>_event_positions`, guarded | `migrations/006_event_positions.sql`, `internal/architecture` |
+| All SQL outside migrations runs through sqlc, guarded | `internal/architecture` |
+| NATS subjects validated on publish and subscribe | `internal/natsbus` |
+| One migrated, isolated schema per PostgreSQL test | `internal/postgres/postgrestest` |
 | Pool size from `POSTGRES_MAX_CONNS` | `internal/postgres/postgres.go` |
 
 ### Batched event handling
@@ -59,23 +63,33 @@ Pick the read with `Reading(eventType, keys...)`. `AfterRead` and `Race` fail
 the test when the selected read never happens, so a race cannot silently stop
 being tested after a handler changes its queries.
 
+### Read models
+
+One value per column: no JSON or array columns. A repeated value gets a child
+table. Each read model built from events has an `<owner>_event_positions` table
+keyed by `(row_key, commit_position, prepare_position)`, with a unique index on
+the position for replay lookup. That index assumes one occurrence builds one
+row of the read model; use a plain index if a new model fans out.
+
+To add one: create both tables in a new migration, save the evidence row in the
+same transaction as the state, add the reset query, and list the model in
+`internal/architecture/read_models_test.go`.
+
 ## To adopt
 
 Ordered so that each step makes the next one smaller.
 
 | # | Pattern | Starter today | Notes |
 | --- | --- | --- | --- |
-| 1 | Read models in first normal form: no JSON or array columns, no GIN; provenance in `<owner>_event_positions` | `event_positions JSONB` on todo, profile and auth, with GIN on auth | Schema change plus projection replay |
-| 2 | Projection guards: sqlc-only repositories, provenance table required, valid NATS subjects | None | Land with 1 |
-| 3 | "Just saved" reads: a page waits briefly for its projection instead of answering 404 | None | Small helper over the subscriber |
-| 4 | Streams open only while the page is visible, and end when their element is replaced | Streams open on load | Browsers allow six HTTP/1.1 connections per host |
-| 5 | UI component kit: page header, register, filters, keyset pagination, dialogs, forms, detail and timeline, status badges | One `components.templ` | Add guards so pages compose the kit |
-| 6 | Orisun 0.16: events have no envelope ID; identity is `<eventType>Id` in the data | Orisun 0.14 with `EventID` | Breaking for contracts and stored events |
-| 7 | Several event boundaries: `BoundaryStore`, per-boundary manifest of events, indexes and handlers, checkpoints keyed by boundary | One boundary | Needs 6 settled first |
-| 8 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |
-| 9 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
-| 10 | Generated `*_templ.go` files left out of git | Committed | Every task must then generate first |
-| 11 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
+| 1 | "Just saved" reads: a page waits briefly for its projection instead of answering 404 | None | Small helper over the subscriber |
+| 2 | Streams open only while the page is visible, and end when their element is replaced | Streams open on load | Browsers allow six HTTP/1.1 connections per host |
+| 3 | UI component kit: page header, register, filters, keyset pagination, dialogs, forms, detail and timeline, status badges | One `components.templ` | Add guards so pages compose the kit |
+| 4 | Orisun 0.16: events have no envelope ID; identity is `<eventType>Id` in the data | Orisun 0.14 with `EventID` | Breaking for contracts and stored events |
+| 5 | Several event boundaries: `BoundaryStore`, per-boundary manifest of events, indexes and handlers, checkpoints keyed by boundary | One boundary | Needs 4 settled first |
+| 6 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |
+| 7 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
+| 8 | Generated `*_templ.go` files left out of git | Committed | Every task must then generate first |
+| 9 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
 
 ## Needs a decision
 

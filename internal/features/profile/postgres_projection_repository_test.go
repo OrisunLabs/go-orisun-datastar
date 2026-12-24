@@ -3,76 +3,25 @@ package profile
 import (
 	"context"
 	"errors"
-	"os"
-	"strings"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/postgres/postgrestest"
 	"testing"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func nativeProfileProjection(t *testing.T) (*PostgreSQLProjectionRepository, *pgxpool.Pool) {
 	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL is required for PostgreSQL projection checks")
-	}
-	admin, err := pgxpool.New(t.Context(), url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema := "profile_projection_" + strings.ReplaceAll(uuidv7.NewString(), "-", "")
-	identifier := pgx.Identifier{schema}.Sanitize()
-	if _, err := admin.Exec(t.Context(), "CREATE SCHEMA "+identifier); err != nil {
-		admin.Close()
-		t.Fatal(err)
-	}
-	config, err := pgxpool.ParseConfig(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.MaxConns = 3
-	config.ConnConfig.RuntimeParams["search_path"] = schema
-	config.ConnConfig.RuntimeParams["statement_timeout"] = "5000"
-	pool, err := pgxpool.NewWithConfig(t.Context(), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		_, err := admin.Exec(context.Background(), "DROP SCHEMA "+identifier+" CASCADE")
-		admin.Close()
-		if err != nil {
-			t.Error(err)
-		}
-	})
-	migration, err := os.ReadFile("../../../migrations/001_init.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(t.Context(), string(migration)); err != nil {
-		t.Fatal(err)
-	}
-	upgrade, err := os.ReadFile("../../../migrations/003_profile_projection.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if _, err := pool.Exec(t.Context(), string(upgrade)); err != nil {
-			t.Fatal(err)
-		}
-	}
-
+	pool := postgrestest.New(t)
 	return NewPostgreSQLProjectionRepository(pool), pool
 }
 
 func profileSnapshot(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	var snapshot string
-	if err := pool.QueryRow(t.Context(), `SELECT coalesce(jsonb_agg(to_jsonb(p)-'created_at'-'updated_at' ORDER BY user_id),'[]'::jsonb)::text FROM profile_stats p`).Scan(&snapshot); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT coalesce(jsonb_agg(to_jsonb(p)-'created_at'-'updated_at'||jsonb_build_object('evidence',(SELECT jsonb_agg(to_jsonb(e) ORDER BY commit_position,prepare_position) FROM profile_event_positions e WHERE row_key=user_id)) ORDER BY user_id),'[]'::jsonb)::text FROM profile_stats p`).Scan(&snapshot); err != nil {
 		t.Fatal(err)
 	}
 	return snapshot
@@ -105,16 +54,6 @@ func TestPostgresProfilePartitionsAndReplay(t *testing.T) {
 		}
 		if snapshot != profileSnapshot(t, pool) {
 			t.Fatal("replay changed state")
-		}
-		upgrade, err := os.ReadFile("../../../migrations/003_profile_projection.sql")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(t.Context(), string(upgrade)); err != nil {
-			t.Fatal(err)
-		}
-		if snapshot != profileSnapshot(t, pool) {
-			t.Fatal("migration changed rows")
 		}
 		// An older previously unseen occurrence records evidence without reverting fields.
 		historical := events[2]

@@ -25,8 +25,14 @@ type AuthAccount struct {
 }
 
 type AuthErasedUser struct {
-	UserID         string `json:"user_id"`
-	EventPositions []byte `json:"event_positions"`
+	UserID string `json:"user_id"`
+}
+
+type AuthEventPosition struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
 }
 
 type AuthSession struct {
@@ -59,7 +65,6 @@ type AuthUser struct {
 	EmailVerifiedAt          pgtype.Timestamptz `json:"email_verified_at"`
 	LastEventCommitPosition  *int64             `json:"last_event_commit_position"`
 	LastEventPreparePosition *int64             `json:"last_event_prepare_position"`
-	EventPositions           []byte             `json:"event_positions"`
 	Bio                      string             `json:"bio"`
 	HeaderImageUrl           string             `json:"header_image_url"`
 }
@@ -71,6 +76,13 @@ type AuthVerification struct {
 	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
+}
+
+type ProfileEventPosition struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
 }
 
 type ProfileStat struct {
@@ -85,7 +97,6 @@ type ProfileStat struct {
 	LastEventPreparePosition int64              `json:"last_event_prepare_position"`
 	CreatedAt                pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
-	EventPositions           []byte             `json:"event_positions"`
 }
 
 type ProjectorCheckpoint struct {
@@ -105,6 +116,13 @@ type SubjectPiiKey struct {
 	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
 }
 
+type TodoEventPosition struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
+}
+
 type TodoItem struct {
 	TodoID                   string             `json:"todo_id"`
 	UserID                   string             `json:"user_id"`
@@ -119,7 +137,6 @@ type TodoItem struct {
 	DeletedAt                pgtype.Timestamptz `json:"deleted_at"`
 	LastEventCommitPosition  int64              `json:"last_event_commit_position"`
 	LastEventPreparePosition int64              `json:"last_event_prepare_position"`
-	EventPositions           []byte             `json:"event_positions"`
 	CreatedAt                pgtype.Timestamptz `json:"created_at"`
 	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
 }

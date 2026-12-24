@@ -7,6 +7,11 @@ DELETE FROM auth_account;
 -- name: ResetReadModelAuthUsers :exec
 DELETE FROM auth_user;
 
+-- name: ResetReadModelAuthEventPositions :exec
+-- Evidence for erased accounts stays, like their erasure marker.
+DELETE FROM auth_event_positions p
+WHERE NOT EXISTS (SELECT 1 FROM auth_erased_users e WHERE e.user_id = p.row_key);
+
 -- name: ResetReadModelAuthVerifications :exec
 DELETE FROM auth_verification;
 

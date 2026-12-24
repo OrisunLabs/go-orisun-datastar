@@ -5,84 +5,17 @@ import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/profile"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/postgres/postgrestest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"os"
-	"strings"
 	"testing"
 	"time"
 )
 
 func nativeOwnedAuthProjection(t *testing.T) (*auth.PostgreSQLProjectionRepository, *pgxpool.Pool) {
 	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL is required for PostgreSQL projection checks")
-	}
-	admin, err := pgxpool.New(t.Context(), url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema := "auth_projection_" + strings.ReplaceAll(uuidv7.NewString(), "-", "")
-	identifier := pgx.Identifier{schema}.Sanitize()
-	if _, err := admin.Exec(t.Context(), "CREATE SCHEMA "+identifier); err != nil {
-		admin.Close()
-		t.Fatal(err)
-	}
-	config, err := pgxpool.ParseConfig(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.MaxConns = 3
-	config.ConnConfig.RuntimeParams["search_path"] = schema
-	config.ConnConfig.RuntimeParams["statement_timeout"] = "5000"
-	pool, err := pgxpool.NewWithConfig(t.Context(), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		_, err := admin.Exec(context.Background(), "DROP SCHEMA "+identifier+" CASCADE")
-		admin.Close()
-		if err != nil {
-			t.Error(err)
-		}
-	})
-	migration, err := os.ReadFile("../../migrations/001_init.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(t.Context(), string(migration)); err != nil {
-		t.Fatal(err)
-	}
-	upgrade, err := os.ReadFile("../../migrations/002_auth_projection.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if _, err := pool.Exec(t.Context(), string(upgrade)); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	owned, err := os.ReadFile("../../migrations/004_auth_owned_profile.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if _, err := pool.Exec(t.Context(), string(owned)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := pool.Exec(t.Context(), "DROP TABLE profile_stats"); err != nil {
-		t.Fatal(err)
-	}
-	erased, err := os.ReadFile("../../migrations/005_auth_erased_users.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(t.Context(), string(erased)); err != nil {
+	pool := postgrestest.New(t)
+	if _, err := pool.Exec(t.Context(), "DROP TABLE profile_stats CASCADE"); err != nil {
 		t.Fatal(err)
 	}
 	return auth.NewPostgreSQLProjectionRepository(pool), pool
@@ -91,7 +24,7 @@ func nativeOwnedAuthProjection(t *testing.T) (*auth.PostgreSQLProjectionReposito
 func ownedAuthSnapshot(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	var result string
-	if err := pool.QueryRow(t.Context(), `SELECT coalesce(jsonb_agg(to_jsonb(u)-'created_at'-'updated_at' ORDER BY id),'[]'::jsonb)::text FROM auth_user u`).Scan(&result); err != nil {
+	if err := pool.QueryRow(t.Context(), `SELECT coalesce(jsonb_agg(to_jsonb(u)-'created_at'-'updated_at'||jsonb_build_object('evidence',(SELECT jsonb_agg(to_jsonb(e) ORDER BY commit_position,prepare_position) FROM auth_event_positions e WHERE row_key=id)) ORDER BY id),'[]'::jsonb)::text FROM auth_user u`).Scan(&result); err != nil {
 		t.Fatal(err)
 	}
 	return result

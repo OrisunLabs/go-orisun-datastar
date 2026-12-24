@@ -44,7 +44,3 @@ type TodoProjectionOccurrence struct {
 	At                               time.Time
 	Position                         eventstore.Position
 }
-type TodoProjectionReceipt struct {
-	EventType string              `json:"eventType"`
-	Position  eventstore.Position `json:"position"`
-}

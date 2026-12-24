@@ -1,48 +1,17 @@
-package postgres
+package postgres_test
 
 import (
-	"context"
 	"os"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/postgres"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/postgres/postgrestest"
 )
-
-func migrationPool(t *testing.T) *pgxpool.Pool {
-	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL is required for PostgreSQL migration checks")
-	}
-	ctx := context.Background()
-	admin, err := pgx.Connect(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = admin.Close(ctx) })
-	schema := pgx.Identifier{"migration_test_" + strings.ReplaceAll(uuidv7.NewString(), "-", "")}.Sanitize()
-	if _, err := admin.Exec(ctx, "CREATE SCHEMA "+schema); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _, _ = admin.Exec(ctx, "DROP SCHEMA "+schema+" CASCADE") })
-	cfg, err := pgxpool.ParseConfig(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg.ConnConfig.RuntimeParams["search_path"] = schema
-	pool, err := pgxpool.NewWithConfig(ctx, cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	return pool
-}
 
 func countRows(t *testing.T, pool *pgxpool.Pool, table string) int {
 	t.Helper()
@@ -54,10 +23,10 @@ func countRows(t *testing.T, pool *pgxpool.Pool, table string) int {
 }
 
 func TestMigrateRecordsProjectMigrationsOnce(t *testing.T) {
-	pool := migrationPool(t)
+	pool := postgrestest.Empty(t)
 	files := os.DirFS("../../migrations")
 	for range 2 {
-		if err := migrate(t.Context(), pool, files); err != nil {
+		if err := postgres.MigrateFrom(t.Context(), pool, files); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -70,50 +39,85 @@ func TestMigrateRecordsProjectMigrationsOnce(t *testing.T) {
 	}
 }
 
-// Databases created before the ledger already hold the schema but no records.
-func TestMigrateAdoptsDatabaseWithoutLedger(t *testing.T) {
-	pool := migrationPool(t)
-	files := os.DirFS("../../migrations")
-	if err := migrate(t.Context(), pool, files); err != nil {
+// beforeLedger holds the files that existed before schema_migration. Databases
+// from that time have this schema, and only these files ever run twice.
+func beforeLedger(t *testing.T) fstest.MapFS {
+	t.Helper()
+	files := fstest.MapFS{}
+	for _, name := range []string{"001_init.sql", "002_auth_projection.sql", "003_profile_projection.sql", "004_auth_owned_profile.sql", "005_auth_erased_users.sql"} {
+		data, err := os.ReadFile("../../migrations/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = &fstest.MapFile{Data: data}
+	}
+	return files
+}
+
+func TestMigrateCarriesEvidenceFromDatabaseWithoutLedger(t *testing.T) {
+	pool := postgrestest.Empty(t)
+	if err := postgres.MigrateFrom(t.Context(), pool, beforeLedger(t)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(t.Context(), `DROP TABLE schema_migration;
-		INSERT INTO projector_checkpoint(id,name,commit_position,prepare_position) VALUES('c','projection',42,41)`); err != nil {
+		INSERT INTO projector_checkpoint(id,name,commit_position,prepare_position) VALUES('c','projection',42,41);
+		INSERT INTO todo_items(todo_id,user_id,title,last_event_commit_position,last_event_prepare_position,created_at,updated_at,event_positions)
+		VALUES('todo','user','Title',12,11,now(),now(),'{"10/9":{"eventType":"TodoCreated","position":{}},"12/11":{"eventType":"TodoRenamed","position":{}}}'),
+		      ('bare','user','No evidence',1,1,now(),now(),'{}');
+		INSERT INTO profile_stats(user_id,last_event_commit_position,last_event_prepare_position,event_positions)
+		VALUES('user',8,7,'{"8/7":{"eventType":"UserRegistered","position":{}}}');
+		INSERT INTO auth_user(id,user_registered_id,name,email,event_positions)
+		VALUES('user','user','Name','user@example.com','{"8/7":{"eventType":"UserRegistered","position":{}}}');
+		INSERT INTO auth_erased_users(user_id,event_positions)
+		VALUES('erased','{"9223372036854775807/3":{"eventType":"PasswordChanged","position":{}}}')`); err != nil {
 		t.Fatal(err)
 	}
-	if err := migrate(t.Context(), pool, files); err != nil {
+	if err := postgres.MigrateFrom(t.Context(), pool, os.DirFS("../../migrations")); err != nil {
 		t.Fatal(err)
 	}
-	if countRows(t, pool, "projector_checkpoint") != 1 {
+	if countRows(t, pool, "projector_checkpoint") != 1 || countRows(t, pool, "todo_items") != 2 {
 		t.Fatal("adopting the ledger lost existing rows")
+	}
+	for table, want := range map[string]string{
+		"todo_event_positions":    "todo 10/9 TodoCreated, todo 12/11 TodoRenamed",
+		"profile_event_positions": "user 8/7 UserRegistered",
+		"auth_event_positions":    "user 8/7 UserRegistered, erased 9223372036854775807/3 PasswordChanged",
+	} {
+		var got string
+		if err := pool.QueryRow(t.Context(), "SELECT string_agg(row_key||' '||commit_position||'/'||prepare_position||' '||event_type, ', ' ORDER BY commit_position) FROM "+table).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s = %q, want %q", table, got, want)
+		}
 	}
 }
 
 func TestMigrateRollsBackAndRetriesFailedMigration(t *testing.T) {
-	pool := migrationPool(t)
+	pool := postgrestest.Empty(t)
 	files := fstest.MapFS{
 		"001.sql": {Data: []byte("CREATE TABLE first (id INT)")},
 		"002.sql": {Data: []byte("CREATE TABLE second (id INT); SELECT missing_function()")},
 	}
-	if err := migrate(t.Context(), pool, files); err == nil || !strings.Contains(err.Error(), "002.sql") {
+	if err := postgres.MigrateFrom(t.Context(), pool, files); err == nil || !strings.Contains(err.Error(), "002.sql") {
 		t.Fatalf("error = %v, want failure naming 002.sql", err)
 	}
 	if countRows(t, pool, "schema_migration") != 1 {
 		t.Fatal("failed migration was recorded")
 	}
 	files["002.sql"] = &fstest.MapFile{Data: []byte("CREATE TABLE second (id INT)")}
-	if err := migrate(t.Context(), pool, files); err != nil {
+	if err := postgres.MigrateFrom(t.Context(), pool, files); err != nil {
 		t.Fatalf("retry after rollback: %v", err)
 	}
 }
 
 func TestConcurrentMigrateAppliesEachMigrationOnce(t *testing.T) {
-	pool := migrationPool(t)
+	pool := postgrestest.Empty(t)
 	files := fstest.MapFS{"001.sql": {Data: []byte("CREATE TABLE only_once (id INT); INSERT INTO only_once VALUES (1)")}}
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
-			if err := migrate(t.Context(), pool, files); err != nil {
+			if err := postgres.MigrateFrom(t.Context(), pool, files); err != nil {
 				t.Error(err)
 			}
 		})

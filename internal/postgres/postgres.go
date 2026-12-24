@@ -43,10 +43,11 @@ func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 // migration leaves nothing behind and runs again on the next start. Editing a
 // recorded file has no effect on databases that already ran it.
 func Migrate(ctx context.Context, db *pgxpool.Pool) error {
-	return migrate(ctx, db, os.DirFS("migrations"))
+	return MigrateFrom(ctx, db, os.DirFS("migrations"))
 }
 
-func migrate(ctx context.Context, db *pgxpool.Pool, migrations fs.FS) error {
+// MigrateFrom is Migrate for the files in the given file system.
+func MigrateFrom(ctx context.Context, db *pgxpool.Pool, migrations fs.FS) error {
 	if err := withMigrationLock(ctx, db, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
 			CREATE TABLE IF NOT EXISTS schema_migration (

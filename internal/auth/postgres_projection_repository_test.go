@@ -3,8 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
-	"os"
-	"strings"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/postgres/postgrestest"
 	"testing"
 	"time"
 
@@ -13,78 +12,12 @@ import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 func nativeAuthProjection(t *testing.T) (*PostgreSQLProjectionRepository, *pgxpool.Pool) {
 	t.Helper()
-	url := os.Getenv("TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("TEST_DATABASE_URL is required for PostgreSQL projection checks")
-	}
-	admin, err := pgxpool.New(t.Context(), url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	schema := "auth_projection_" + strings.ReplaceAll(uuidv7.NewString(), "-", "")
-	identifier := pgx.Identifier{schema}.Sanitize()
-	if _, err := admin.Exec(t.Context(), "CREATE SCHEMA "+identifier); err != nil {
-		admin.Close()
-		t.Fatal(err)
-	}
-	config, err := pgxpool.ParseConfig(url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	config.MaxConns = 3
-	config.ConnConfig.RuntimeParams["search_path"] = schema
-	config.ConnConfig.RuntimeParams["statement_timeout"] = "5000"
-	pool, err := pgxpool.NewWithConfig(t.Context(), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		_, err := admin.Exec(context.Background(), "DROP SCHEMA "+identifier+" CASCADE")
-		admin.Close()
-		if err != nil {
-			t.Error(err)
-		}
-	})
-	migration, err := os.ReadFile("../../migrations/001_init.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(t.Context(), string(migration)); err != nil {
-		t.Fatal(err)
-	}
-	upgrade, err := os.ReadFile("../../migrations/002_auth_projection.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if _, err := pool.Exec(t.Context(), string(upgrade)); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	owned, err := os.ReadFile("../../migrations/004_auth_owned_profile.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if _, err := pool.Exec(t.Context(), string(owned)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	erased, err := os.ReadFile("../../migrations/005_auth_erased_users.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.Exec(t.Context(), string(erased)); err != nil {
-		t.Fatal(err)
-	}
+	pool := postgrestest.New(t)
 	return NewPostgreSQLProjectionRepository(pool), pool
 }
 
@@ -92,6 +25,7 @@ func authSnapshot(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	var snapshot string
 	err := pool.QueryRow(t.Context(), `SELECT jsonb_build_object(
+ 'evidence',(SELECT coalesce(jsonb_agg(to_jsonb(e) ORDER BY commit_position,prepare_position),'[]') FROM auth_event_positions e),
  'users',(SELECT coalesce(jsonb_agg(to_jsonb(u)-'created_at'-'updated_at' ORDER BY id),'[]') FROM auth_user u),
  'accounts',(SELECT coalesce(jsonb_agg(to_jsonb(a)-'created_at'-'updated_at' ORDER BY id),'[]') FROM auth_account a),
  'verifications',(SELECT coalesce(jsonb_agg(to_jsonb(v)-'created_at'-'updated_at' ORDER BY id),'[]') FROM auth_verification v))::text`).Scan(&snapshot)
@@ -113,16 +47,6 @@ func TestPostgresAuthBatchPartitionsAndReplay(t *testing.T) {
 			offset += size
 		}
 		snapshot := authSnapshot(t, pool)
-		upgrade, err := os.ReadFile("../../migrations/002_auth_projection.sql")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(t.Context(), string(upgrade)); err != nil {
-			t.Fatal(err)
-		}
-		if authSnapshot(t, pool) != snapshot {
-			t.Fatal("migration reapplication changed projected data")
-		}
 
 		if baseline == "" {
 			baseline = snapshot

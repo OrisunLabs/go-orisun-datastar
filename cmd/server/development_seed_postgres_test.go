@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"os"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/postgres/postgrestest"
 	"testing"
 	"time"
 
@@ -17,17 +17,8 @@ import (
 )
 
 func TestNativeSeedReadinessRequiresEveryFinalProjection(t *testing.T) {
-	authRepo, pool := nativeOwnedAuthProjection(t)
-	// Restore the profile owner table that the auth-isolation fixture removes.
-	for _, name := range []string{"001_init.sql", "003_profile_projection.sql"} {
-		schema, err := os.ReadFile("../../migrations/" + name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := pool.Exec(t.Context(), string(schema)); err != nil {
-			t.Fatal(err)
-		}
-	}
+	pool := postgrestest.New(t)
+	authRepo := auth.NewPostgreSQLProjectionRepository(pool)
 	store := eventstoretest.New(t)
 	keys := auth.NewSubjectPiiKeyStore(pool, protectedpii.FromEnv())
 	result, err := developmentseed.Seed(t.Context(), store, keys)

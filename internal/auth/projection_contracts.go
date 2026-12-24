@@ -26,8 +26,8 @@ type UserChangePublisher interface {
 
 type Occurrence struct {
 	UserID    string
-	EventType string              `json:"eventType"`
-	Position  eventstore.Position `json:"position"`
+	EventType string
+	Position  eventstore.Position
 }
 type ProjectionUpdate struct {
 	State        AuthState

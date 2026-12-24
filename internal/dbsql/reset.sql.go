@@ -27,6 +27,17 @@ func (q *Queries) ResetReadModelAuthAccounts(ctx context.Context) error {
 	return err
 }
 
+const resetReadModelAuthEventPositions = `-- name: ResetReadModelAuthEventPositions :exec
+DELETE FROM auth_event_positions p
+WHERE NOT EXISTS (SELECT 1 FROM auth_erased_users e WHERE e.user_id = p.row_key)
+`
+
+// Evidence for erased accounts stays, like their erasure marker.
+func (q *Queries) ResetReadModelAuthEventPositions(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, resetReadModelAuthEventPositions)
+	return err
+}
+
 const resetReadModelAuthSessions = `-- name: ResetReadModelAuthSessions :exec
 DELETE FROM auth_session
 `

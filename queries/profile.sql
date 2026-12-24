@@ -13,10 +13,10 @@ WHERE user_id = @user_id;
 SELECT pg_advisory_xact_lock(hashtextextended('profile-projection', 0));
 
 -- name: FindProcessedProfile :one
-SELECT user_id
-FROM profile_stats
-WHERE event_positions ? @position_key::text
-LIMIT 1;
+SELECT row_key
+FROM profile_event_positions
+WHERE commit_position = @commit_position
+  AND prepare_position = @prepare_position;
 
 -- name: LoadProfileProjection :one
 SELECT user_id,
@@ -33,9 +33,9 @@ WHERE user_id = @user_id FOR UPDATE;
 
 -- name: SaveProfileProjection :execrows
 INSERT INTO profile_stats AS p(user_id, name, username, email, bio, image, header_image_url, last_event_commit_position,
-                               last_event_prepare_position, event_positions)
+                               last_event_prepare_position)
 VALUES (@user_id, @name, @username, @email, @bio, @image, @header_image_url, @last_event_commit_position,
-        @last_event_prepare_position, @event_positions::jsonb)
+        @last_event_prepare_position)
 ON CONFLICT(user_id) DO UPDATE SET name=EXCLUDED.name,
                                    username=EXCLUDED.username,
                                    email=EXCLUDED.email,
@@ -44,10 +44,14 @@ ON CONFLICT(user_id) DO UPDATE SET name=EXCLUDED.name,
                                    header_image_url=EXCLUDED.header_image_url,
                                    last_event_commit_position=EXCLUDED.last_event_commit_position,
                                    last_event_prepare_position=EXCLUDED.last_event_prepare_position,
-                                   event_positions=EXCLUDED.event_positions || p.event_positions,
                                    updated_at=now()
 WHERE (p.last_event_commit_position, p.last_event_prepare_position) <=
       (EXCLUDED.last_event_commit_position, EXCLUDED.last_event_prepare_position);
+
+-- name: AddProfileEventPosition :exec
+-- One row per applied occurrence; a repeated position is refused, never merged.
+INSERT INTO profile_event_positions(row_key, commit_position, prepare_position, event_type)
+VALUES (@row_key, @commit_position, @prepare_position, @event_type);
 
 -- name: DeleteProfileByRegisteredID :exec
 DELETE

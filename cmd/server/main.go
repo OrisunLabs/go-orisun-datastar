@@ -201,6 +201,9 @@ func resetReadModels(ctx context.Context, db *pgxpool.Pool) error {
 	if err := queries.ResetReadModelAuthUsers(ctx); err != nil {
 		return err
 	}
+	if err := queries.ResetReadModelAuthEventPositions(ctx); err != nil {
+		return err
+	}
 	if err := queries.ResetEventHandlerCheckpoints(ctx); err != nil {
 		return err
 	}
