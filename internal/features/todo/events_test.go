@@ -52,7 +52,12 @@ func TestTodoCommandsRejectMalformedAuthority(t *testing.T) {
 				if corrupt.EventType != TodoCreated {
 					events = append([]eventstore.DomainEvent{root}, events...)
 				}
-				store := eventstoretest.New(t, events...)
+				// The adapter refuses malformed scopes, so commands never read them.
+				refused := name == "legacy scope" || name == "null scopes"
+				store := eventstoretest.New(t)
+				if _, err := store.SaveEventsV2(t.Context(), events, nil); refused != errors.Is(err, eventstore.ErrInvalidEvent) || (!refused && err != nil) {
+					t.Fatalf("save malformed history: refused = %v, error = %v", refused, err)
+				}
 				if _, err := decodeTodoEvent(corrupt); !errors.Is(err, eventstore.ErrInvalidEvent) {
 					t.Fatalf("decoder accepted corrupt event: %v", err)
 				}
@@ -66,7 +71,7 @@ func TestTodoCommandsRejectMalformedAuthority(t *testing.T) {
 					identityField = TodoScopeIDKey
 					identityData = scopes
 				}
-				if corrupt.Data[TodoUserIDField] == user && identityData[identityField] == id {
+				if !refused && corrupt.Data[TodoUserIDField] == user && identityData[identityField] == id {
 					err := CompleteTodosCommandHandler(t.Context(), CompleteTodosCommand{UserID: user, Operations: map[string]string{id: uuidv7.NewString()}}, store, store)
 					if !errors.Is(err, eventstore.ErrInvalidEvent) {
 						t.Fatalf("got %v, want invalid event", err)
@@ -75,7 +80,7 @@ func TestTodoCommandsRejectMalformedAuthority(t *testing.T) {
 
 				// The same contract must fail before any projection write or publication.
 				handler := &TodoReadModelEventHandler{repository: &projectionTestRepository{}}
-				if err := handler.handle(t.Context(), eventstore.ResolvedEvent{Position: eventstore.Position{Commit: 1, Prepare: 1}, Event: corrupt}); !errors.Is(err, eventstore.ErrInvalidEvent) {
+				if err := handler.ProjectBatch(t.Context(), []eventstore.ResolvedEvent{{Position: eventstore.Position{Commit: 1, Prepare: 1}, Event: corrupt}}); !errors.Is(err, eventstore.ErrInvalidEvent) {
 					t.Fatalf("projection accepted malformed event: %v", err)
 				}
 			})

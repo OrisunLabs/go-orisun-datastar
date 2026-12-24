@@ -2,6 +2,8 @@
 
 This document describes the starter’s command consistency, event-store adapter and testing contracts, together with existing patterns that require coordinated conversion. The implementations live in `internal/eventstore`, `internal/eventstoretest` and the owning auth, profile and todo slices.
 
+See [pattern backlog](pattern-backlog.md) for adopted infrastructure patterns and the remaining work.
+
 ## Command consistency
 
 Auth, profile and todo commands use `eventstore.SaverV2` and `SaveCommandEventsV2`. A `ConsistencyObservation` contains the exact query and position returned by one bounded authoritative read. Known criteria belong in one read; dependent criteria may require subsequent reads, all preserved independently in one atomic append. Collision guards include typed event criteria in an authoritative read; an empty result supplies its returned `NoEventPosition`, rather than an invented observation. Never merge observations into a maximum position or use repeated reads as a substitute for atomic checking.

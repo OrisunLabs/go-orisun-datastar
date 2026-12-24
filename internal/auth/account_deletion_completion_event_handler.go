@@ -23,7 +23,7 @@ func NewAccountDeletionCompletionEventHandler(
 	logger *slog.Logger,
 ) (*AccountDeletionCompletionEventHandler, error) {
 	handler := &AccountDeletionCompletionEventHandler{saver: saver, retriever: retriever}
-	global, err := eventstore.NewGlobalEventHandler(eventstore.GlobalEventHandlerConfig{Subscriber: subscriber, Checkpointer: checkpointer, Name: AccountDeletionCompletionEventHandlerName, Query: eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeleted}}}}}, Logger: logger, MaxEventRetries: -1, HandleEvent: handler.handle})
+	global, err := eventstore.NewGlobalEventHandler(eventstore.GlobalEventHandlerConfig{Subscriber: subscriber, Checkpointer: checkpointer, Name: AccountDeletionCompletionEventHandlerName, Query: eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeleted}}}}}, Logger: logger, MaxBatchRetries: -1, HandleEvents: eventstore.HandleEach(handler.handle)})
 	if err != nil {
 		return nil, err
 	}

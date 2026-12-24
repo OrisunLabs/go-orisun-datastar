@@ -19,7 +19,7 @@ type RegistrationExecutionEventHandler struct {
 
 func NewRegistrationExecutionEventHandler(subscriber eventstore.Subscriber, checkpointer eventstore.Checkpointer, saver eventstore.SaverV2, retriever eventstore.LatestRetriever, keys SubjectPiiKeyReader, logger *slog.Logger) (*RegistrationExecutionEventHandler, error) {
 	h := &RegistrationExecutionEventHandler{saver: saver, retriever: retriever, keys: keys}
-	g, err := eventstore.NewGlobalEventHandler(eventstore.GlobalEventHandlerConfig{Subscriber: subscriber, Checkpointer: checkpointer, Name: RegistrationExecutionEventHandlerName, Query: eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: EmailVerificationOTPValidated}}}}}, Logger: logger, MaxEventRetries: -1, HandleEvent: h.handle})
+	g, err := eventstore.NewGlobalEventHandler(eventstore.GlobalEventHandlerConfig{Subscriber: subscriber, Checkpointer: checkpointer, Name: RegistrationExecutionEventHandlerName, Query: eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: EmailVerificationOTPValidated}}}}}, Logger: logger, MaxBatchRetries: -1, HandleEvents: eventstore.HandleEach(h.handle)})
 	if err != nil {
 		return nil, err
 	}

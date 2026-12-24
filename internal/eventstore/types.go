@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"strconv"
 )
 
 var (
@@ -16,6 +17,12 @@ var (
 type Position struct {
 	Commit  int64 `json:"commitPosition"`
 	Prepare int64 `json:"preparePosition"`
+}
+
+// Key identifies one stored occurrence within a source boundary, not a domain event ID.
+// Callers combining boundaries must namespace it by the immutable source boundary.
+func (p Position) Key() string {
+	return strconv.FormatInt(p.Commit, 10) + "/" + strconv.FormatInt(p.Prepare, 10)
 }
 
 var (

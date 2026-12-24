@@ -17,7 +17,7 @@ type PasswordResetExecutionEventHandler struct {
 
 func NewPasswordResetExecutionEventHandler(subscriber eventstore.Subscriber, checkpointer eventstore.Checkpointer, saver eventstore.SaverV2, retriever eventstore.LatestRetriever, logger *slog.Logger) (*PasswordResetExecutionEventHandler, error) {
 	handler := &PasswordResetExecutionEventHandler{saver: saver, retriever: retriever}
-	global, err := eventstore.NewGlobalEventHandler(eventstore.GlobalEventHandlerConfig{Subscriber: subscriber, Checkpointer: checkpointer, Name: PasswordResetExecutionEventHandlerName, Query: eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordResetAuthorized}}}}}, Logger: logger, MaxEventRetries: -1, HandleEvent: handler.handle})
+	global, err := eventstore.NewGlobalEventHandler(eventstore.GlobalEventHandlerConfig{Subscriber: subscriber, Checkpointer: checkpointer, Name: PasswordResetExecutionEventHandlerName, Query: eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordResetAuthorized}}}}}, Logger: logger, MaxBatchRetries: -1, HandleEvents: eventstore.HandleEach(handler.handle)})
 	if err != nil {
 		return nil, err
 	}

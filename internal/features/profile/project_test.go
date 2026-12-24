@@ -155,14 +155,14 @@ func TestProfilePublicationRetryAndRollback(t *testing.T) {
 	})
 	handler := &ReadModelEventHandler{repository: repo, keys: keys, publisher: publisher}
 	repo.failAt = 1
-	if err := handler.handle(t.Context(), events[0]); err == nil {
+	if err := handler.handle(t.Context(), []eventstore.ResolvedEvent{events[0]}); err == nil {
 		t.Fatal("save failure lost")
 	}
 	if calls != 0 || len(repo.rows) != 0 || len(repo.receipts) != 0 {
 		t.Fatal("partial commit/publication")
 	}
 	repo.failAt = 0
-	if err := handler.handle(t.Context(), events[0]); err == nil || calls != 1 {
+	if err := handler.handle(t.Context(), []eventstore.ResolvedEvent{events[0]}); err == nil || calls != 1 {
 		t.Fatal("publication failure lost")
 	}
 	saved := repo.saves
@@ -170,7 +170,7 @@ func TestProfilePublicationRetryAndRollback(t *testing.T) {
 	replay.Event.Data = nil
 	handler.keys = nil
 	handler.publisher = profilePublisherFunc(func(context.Context, string, any) error { calls++; return nil })
-	if err := handler.handle(t.Context(), replay); err != nil {
+	if err := handler.handle(t.Context(), []eventstore.ResolvedEvent{replay}); err != nil {
 		t.Fatal(err)
 	}
 	if repo.saves != saved || calls != 2 {

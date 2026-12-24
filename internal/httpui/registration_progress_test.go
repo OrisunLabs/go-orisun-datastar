@@ -15,9 +15,9 @@ import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/viewstore"
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 )
 
 type registrationReadyState struct {
@@ -197,7 +197,7 @@ func TestRegistrationProcessingWaitsForCompletionAndLoginProjection(t *testing.T
 
 func TestRegistrationProgressFailureAndInvalidIdentity(t *testing.T) {
 	store, _, pending := pendingHTTPRegistration(t)
-	failure, err := auth.NewUserRegistrationFailedEvent(uuid.NewString(), pending.UserRegistrationStartedID, time.Now(), nil)
+	failure, err := auth.NewUserRegistrationFailedEvent(uuidv7.NewString(), pending.UserRegistrationStartedID, time.Now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

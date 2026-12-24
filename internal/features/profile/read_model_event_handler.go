@@ -24,8 +24,8 @@ func NewReadModelEventHandler(subscriber eventstore.Subscriber, checkpointer eve
 		Name:            ProfileReadModelEventHandlerName,
 		Query:           readModelEventHandlerQuery(),
 		Logger:          logger,
-		MaxEventRetries: -1,
-		HandleEvent:     handler.handle,
+		MaxBatchRetries: -1,
+		HandleEvents:    handler.handle,
 	})
 	if err != nil {
 		return nil, err
@@ -42,8 +42,8 @@ func (h *ReadModelEventHandler) StopSubscribing() {
 	h.global.StopSubscribing()
 }
 
-func (h *ReadModelEventHandler) handle(ctx context.Context, resolved eventstore.ResolvedEvent) error {
-	users, err := ProjectBatch(ctx, []eventstore.ResolvedEvent{resolved}, h.repository, h.keys)
+func (h *ReadModelEventHandler) handle(ctx context.Context, events []eventstore.ResolvedEvent) error {
+	users, err := ProjectBatch(ctx, events, h.repository, h.keys)
 	if err != nil {
 		return err
 	}

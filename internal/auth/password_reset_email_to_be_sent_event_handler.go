@@ -26,8 +26,8 @@ func NewPasswordResetEmailToBeSentEventHandler(subscriber eventstore.Subscriber,
 		Name:            PasswordResetEmailToBeSentEventHandlerName,
 		Query:           passwordResetEmailToBeSentEventHandlerQuery(),
 		Logger:          logger,
-		MaxEventRetries: -1,
-		HandleEvent:     handler.handle,
+		MaxBatchRetries: -1,
+		HandleEvents:    eventstore.HandleEach(handler.handle),
 	})
 	if err != nil {
 		return nil, err

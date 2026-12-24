@@ -3,6 +3,7 @@ package eventstore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	coreeventstore "github.com/OrisunLabs/Orisun/eventstore"
 	orisunlog "github.com/OrisunLabs/Orisun/logging"
 	orisunapi "github.com/OrisunLabs/Orisun/orisun"
+	"github.com/google/uuid"
 	natsgo "github.com/nats-io/nats.go"
 )
 
@@ -157,6 +159,9 @@ func (s *EmbeddedOrisun) NATSConnection() *natsgo.Conn {
 func (s *EmbeddedOrisun) SaveEventsV2(ctx context.Context, events []DomainEvent, consistency []ConsistencyObservation) (WriteResult, error) {
 	toSave := make([]orisunapi.EventWithMapTags, 0, len(events))
 	for _, event := range events {
+		if err := validateEventScopePayload(event.Data); err != nil {
+			return WriteResult{}, fmt.Errorf("%w: %s event: %v", ErrInvalidEvent, event.EventType, err)
+		}
 		toSave = append(toSave, orisunapi.EventWithMapTags{EventId: event.EventID, EventType: event.EventType, Data: flattenMap(event.Data), Metadata: event.Metadata})
 	}
 	observations := make([]*orisunapi.ConsistencyObservation, 0, len(consistency))
@@ -250,11 +255,9 @@ func (s *EmbeddedOrisun) SubscribeToEvents(ctx context.Context, subscriberName s
 }
 
 func fromOrisunCoreReadEvent(event coreeventstore.ReadEvent) (ResolvedEvent, error) {
-	data := map[string]any{}
-	if event.Data != "" {
-		if err := json.Unmarshal([]byte(event.Data), &data); err != nil {
-			return ResolvedEvent{}, err
-		}
+	data, err := decodeOrisunEventData(event.Data)
+	if err != nil {
+		return ResolvedEvent{}, err
 	}
 	metadata := map[string]any{}
 	if event.Metadata != "" {
@@ -266,7 +269,7 @@ func fromOrisunCoreReadEvent(event coreeventstore.ReadEvent) (ResolvedEvent, err
 		Event: DomainEvent{
 			EventID:   event.EventID,
 			EventType: event.EventType,
-			Data:      unflattenMap(data),
+			Data:      data,
 			Metadata:  metadata,
 		},
 	}, nil
@@ -285,11 +288,9 @@ func toOrisunCoreQuery(query Query) coreeventstore.Query {
 }
 
 func fromOrisunReadEvent(event orisunapi.ReadEvent) (ResolvedEvent, error) {
-	data := map[string]any{}
-	if event.Data != "" {
-		if err := json.Unmarshal([]byte(event.Data), &data); err != nil {
-			return ResolvedEvent{}, err
-		}
+	data, err := decodeOrisunEventData(event.Data)
+	if err != nil {
+		return ResolvedEvent{}, err
 	}
 	metadata := map[string]any{}
 	if event.Metadata != "" {
@@ -301,10 +302,84 @@ func fromOrisunReadEvent(event orisunapi.ReadEvent) (ResolvedEvent, error) {
 		Event: DomainEvent{
 			EventID:   event.EventId,
 			EventType: event.EventType,
-			Data:      unflattenMap(data),
+			Data:      data,
 			Metadata:  metadata,
 		},
 	}, nil
+}
+
+func decodeOrisunEventData(encoded string) (map[string]any, error) {
+	data := map[string]any{}
+	if encoded != "" {
+		if err := json.Unmarshal([]byte(encoded), &data); err != nil {
+			return nil, err
+		}
+	}
+	if err := rejectSingularScope(data); err != nil {
+		return nil, fmt.Errorf("%w: stored event data: %v", ErrInvalidEvent, err)
+	}
+	data = unflattenMap(data)
+	if err := validateEventScopePayload(data); err != nil {
+		return nil, fmt.Errorf("%w: stored event data: %v", ErrInvalidEvent, err)
+	}
+	return data, nil
+}
+
+func rejectSingularScope(data map[string]any) error {
+	for field := range data {
+		if field == "scope" || strings.HasPrefix(field, "scope.") {
+			return fmt.Errorf("singular event scope field %q is forbidden; use plural scopes", field)
+		}
+	}
+	return nil
+}
+
+func validateEventScopePayload(data map[string]any) error {
+	if err := rejectSingularScope(data); err != nil {
+		return err
+	}
+	for field := range data {
+		if strings.HasPrefix(field, "scopes.") {
+			return fmt.Errorf("domain event scope field %q must be nested under scopes", field)
+		}
+	}
+	raw, present := data["scopes"]
+	if !present {
+		return nil
+	}
+	scopes, ok := raw.(map[string]any)
+	if !ok || len(scopes) == 0 {
+		return errors.New("plural event scopes must be a non-empty object")
+	}
+	for field, rawValue := range scopes {
+		if !validEventScopeField(field) {
+			return fmt.Errorf("event scope field %q must be a lower-camel event-specific ID ending in Id", field)
+		}
+		value, ok := rawValue.(string)
+		if !ok || !validCanonicalScopeEventID(value) {
+			return fmt.Errorf("event scope %q must contain a canonical non-zero UUID", field)
+		}
+	}
+	return nil
+}
+
+func validEventScopeField(field string) bool {
+	if len(field) <= len("Id") || field[0] < 'a' || field[0] > 'z' || !strings.HasSuffix(field, "Id") {
+		return false
+	}
+	for _, character := range field {
+		if (character < 'a' || character > 'z') &&
+			(character < 'A' || character > 'Z') &&
+			(character < '0' || character > '9') {
+			return false
+		}
+	}
+	return true
+}
+
+func validCanonicalScopeEventID(value string) bool {
+	parsed, err := uuid.Parse(value)
+	return err == nil && parsed != uuid.Nil && parsed.String() == value
 }
 
 func toOrisunPosition(position Position) *orisunapi.Position {
@@ -355,6 +430,13 @@ func flattenMap(input map[string]any) map[string]any {
 	walk = func(prefix string, value any) {
 		switch typed := value.(type) {
 		case map[string]any:
+			// Keep empty objects: dropping them would change the stored payload.
+			if len(typed) == 0 {
+				if prefix != "" {
+					output[prefix] = typed
+				}
+				return
+			}
 			for key, child := range typed {
 				next := key
 				if prefix != "" {

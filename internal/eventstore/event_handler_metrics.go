@@ -14,6 +14,9 @@ type EventHandlerMetric struct {
 	LastPreparePosition   int64     `json:"lastPreparePosition"`
 	LastCheckpointCommit  int64     `json:"lastCheckpointCommit"`
 	LastCheckpointPrepare int64     `json:"lastCheckpointPrepare"`
+	ProcessedBatchCount   int64     `json:"processedBatchCount"`
+	FailedBatchCount      int64     `json:"failedBatchCount"`
+	LastBatchSize         int       `json:"lastBatchSize"`
 	ProcessedCount        int64     `json:"processedCount"`
 	FailureCount          int64     `json:"failureCount"`
 	LastError             string    `json:"lastError,omitempty"`
@@ -27,8 +30,8 @@ type EventHandlerMetricsSnapshot struct {
 type EventHandlerMetricsSink interface {
 	HandlerStarted(name string, position Position)
 	HandlerStopped(name string)
-	EventProcessed(name string, event ResolvedEvent)
-	EventFailed(name string, event ResolvedEvent, err error)
+	BatchProcessed(name string, events []ResolvedEvent)
+	BatchFailed(name string, events []ResolvedEvent, err error)
 	CheckpointUpdated(name string, position Position)
 	Snapshot() EventHandlerMetricsSnapshot
 }
@@ -58,24 +61,30 @@ func (m *MemoryEventHandlerMetrics) HandlerStopped(name string) {
 	})
 }
 
-func (m *MemoryEventHandlerMetrics) EventProcessed(name string, event ResolvedEvent) {
+func (m *MemoryEventHandlerMetrics) BatchProcessed(name string, events []ResolvedEvent) {
+	event := events[len(events)-1]
 	m.update(name, func(metric *EventHandlerMetric) {
 		metric.LastEventID = event.Event.EventID
 		metric.LastEventType = event.Event.EventType
 		metric.LastCommitPosition = event.Position.Commit
 		metric.LastPreparePosition = event.Position.Prepare
-		metric.ProcessedCount++
+		metric.ProcessedCount += int64(len(events))
+		metric.ProcessedBatchCount++
+		metric.LastBatchSize = len(events)
 		metric.LastError = ""
 	})
 }
 
-func (m *MemoryEventHandlerMetrics) EventFailed(name string, event ResolvedEvent, err error) {
+func (m *MemoryEventHandlerMetrics) BatchFailed(name string, events []ResolvedEvent, err error) {
+	event := events[len(events)-1]
 	m.update(name, func(metric *EventHandlerMetric) {
 		metric.LastEventID = event.Event.EventID
 		metric.LastEventType = event.Event.EventType
 		metric.LastCommitPosition = event.Position.Commit
 		metric.LastPreparePosition = event.Position.Prepare
-		metric.FailureCount++
+		metric.FailureCount += int64(len(events))
+		metric.FailedBatchCount++
+		metric.LastBatchSize = len(events)
 		metric.LastError = err.Error()
 	})
 }
@@ -109,11 +118,11 @@ func (m *MemoryEventHandlerMetrics) update(name string, apply func(*EventHandler
 
 type noopEventHandlerMetrics struct{}
 
-func (noopEventHandlerMetrics) HandlerStarted(string, Position)          {}
-func (noopEventHandlerMetrics) HandlerStopped(string)                    {}
-func (noopEventHandlerMetrics) EventProcessed(string, ResolvedEvent)     {}
-func (noopEventHandlerMetrics) EventFailed(string, ResolvedEvent, error) {}
-func (noopEventHandlerMetrics) CheckpointUpdated(string, Position)       {}
+func (noopEventHandlerMetrics) HandlerStarted(string, Position)            {}
+func (noopEventHandlerMetrics) HandlerStopped(string)                      {}
+func (noopEventHandlerMetrics) BatchProcessed(string, []ResolvedEvent)     {}
+func (noopEventHandlerMetrics) BatchFailed(string, []ResolvedEvent, error) {}
+func (noopEventHandlerMetrics) CheckpointUpdated(string, Position)         {}
 func (noopEventHandlerMetrics) Snapshot() EventHandlerMetricsSnapshot {
 	return EventHandlerMetricsSnapshot{}
 }
