@@ -12,6 +12,9 @@ var (
 	ErrNotFound     = errors.New("not found")
 	ErrConflict     = errors.New("event position conflict")
 	ErrInvalidEvent = errors.New("invalid event")
+	// ErrForeignEvent is a wiring mistake: a store was asked for an event type
+	// that its boundary's manifest does not list.
+	ErrForeignEvent = errors.New("event type belongs to another boundary")
 )
 
 type Position struct {
@@ -125,7 +128,9 @@ const (
 	Backward Direction = "backward"
 )
 
+// Checkpointer stores how far each handler got in one boundary.
 type Checkpointer interface {
+	Boundary() string
 	GetCheckpoint(ctx context.Context, name string) (Position, bool, error)
 	UpdateCheckpoint(ctx context.Context, name string, position Position) error
 }

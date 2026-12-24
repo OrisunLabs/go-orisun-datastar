@@ -57,7 +57,7 @@ func TestBulkTodoActionsAppendExpectedEvents(t *testing.T) {
 	}
 }
 
-func countSaved(t *testing.T, store *eventstore.EmbeddedOrisun, eventType string) int {
+func countSaved(t *testing.T, store *eventstore.BoundaryStore, eventType string) int {
 	t.Helper()
 	events, err := store.GetEvents(t.Context(), eventstore.NoEventPosition, 100, eventstore.Forward, eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: eventType}}}}})
 	if err != nil {
@@ -73,7 +73,7 @@ func mustTodoEvent(event eventstore.DomainEvent, err error) eventstore.DomainEve
 	return event
 }
 
-func bulkTodoFixture(t *testing.T, completed bool) (*eventstore.EmbeddedOrisun, string, map[string]string) {
+func bulkTodoFixture(t *testing.T, completed bool) (*eventstore.BoundaryStore, string, map[string]string) {
 	t.Helper()
 	user := uuidv7.NewString()
 	operations := map[string]string{}
@@ -89,7 +89,7 @@ func bulkTodoFixture(t *testing.T, completed bool) (*eventstore.EmbeddedOrisun, 
 	return eventstoretest.New(t, events...), user, operations
 }
 
-func assertBulkWrite(t *testing.T, store *eventstore.EmbeddedOrisun, kind string, operations map[string]string) {
+func assertBulkWrite(t *testing.T, store *eventstore.BoundaryStore, kind string, operations map[string]string) {
 	t.Helper()
 	events, err := store.GetEvents(t.Context(), eventstore.NoEventPosition, 100, eventstore.Forward, eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: kind}}}}})
 	if err != nil {

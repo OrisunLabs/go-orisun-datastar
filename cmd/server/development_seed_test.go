@@ -3,9 +3,14 @@ package main
 import (
 	"io"
 	"log/slog"
+	"slices"
 	"testing"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/config"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/eventcatalog"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/features/profile"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/features/todo"
 )
 
 func TestSeedProductionAndMixedFlagsRejectedBeforeDatabaseAccess(t *testing.T) {
@@ -26,12 +31,12 @@ func TestSeedProductionAndMixedFlagsRejectedBeforeDatabaseAccess(t *testing.T) {
 	}
 }
 func TestSeedStartsOnlyProjectionFactories(t *testing.T) {
-	all := eventHandlerFactories(nil, nil, config.Config{}, appComponents{}, nil)
+	all := applicationHandlers(nil, nil, nil, config.Config{}, appComponents{}, nil)
 	selected := projectionFactories(all)
 	if len(selected) != 3 {
 		t.Fatal("seed projection inventory changed", len(selected))
 	}
-	want := map[string]bool{"auth user projection": true, "profile read model": true, "todo read model": true}
+	want := map[string]bool{auth.AuthUserProjectionEventHandlerName: true, profile.ProfileReadModelEventHandlerName: true, todo.TodoReadModelEventHandlerName: true}
 	for _, f := range selected {
 		if !want[f.name] {
 			t.Fatal("seed enabled unrelated workflow", f.name)
@@ -40,5 +45,22 @@ func TestSeedStartsOnlyProjectionFactories(t *testing.T) {
 	// Normal startup still includes every workflow factory.
 	if len(all) <= len(selected) {
 		t.Fatal("normal workflow handlers missing")
+	}
+}
+
+func TestApplicationManifestDeclaresExactlyTheWiredHandlers(t *testing.T) {
+	manifest := eventcatalog.Application("app")
+	wired := applicationHandlers(nil, nil, nil, config.Config{}, appComponents{}, nil)
+	if err := requireDeclaredHandlers(manifest, wired); err != nil {
+		t.Fatal(err)
+	}
+	for name, factories := range map[string][]eventHandlerFactory{
+		"missing":    wired[1:],
+		"twice":      append(slices.Clone(wired), wired[0]),
+		"undeclared": append(slices.Clone(wired), eventHandlerFactory{name: "stray"}),
+	} {
+		if err := requireDeclaredHandlers(manifest, factories); err == nil {
+			t.Errorf("%s handler was accepted", name)
+		}
 	}
 }

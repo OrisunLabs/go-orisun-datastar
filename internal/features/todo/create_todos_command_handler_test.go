@@ -51,7 +51,7 @@ func TestCreateTodosRejectsConcurrentCollisionAsOneBatch(t *testing.T) {
 		t.Fatalf("partial concurrent creation: %v", err)
 	}
 }
-func createdTodoFacts(t *testing.T, store *eventstore.EmbeddedOrisun) []eventstore.ResolvedEvent {
+func createdTodoFacts(t *testing.T, store *eventstore.BoundaryStore) []eventstore.ResolvedEvent {
 	t.Helper()
 	events, err := store.GetEvents(t.Context(), eventstore.NoEventPosition, 100, eventstore.Forward, eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: TodoCreated}}}}})
 	if err != nil {

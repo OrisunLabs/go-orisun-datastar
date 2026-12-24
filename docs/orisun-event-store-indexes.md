@@ -1,6 +1,6 @@
 # Orisun Event Store Indexes
 
-Indexes are declared in `internal/eventcatalog/indexes.go` and ensured at startup. Application selectors use `eventstore.EventTypeField` (`eventType`), which the adapter maps to Orisun’s reserved `__eventType` for every read, V2 consistency query, subscription and index definition. Payload fields retain their application names. Events have no envelope ID: select one event by its type and the `<eventType>Id` field of its data, and declare an index for that field.
+Indexes are declared per event boundary in `internal/eventcatalog` and installed when the boundary opens. An index keeps its first definition: to change one, declare it under a new name. Startup warns when a stored definition differs. Application selectors use `eventstore.EventTypeField` (`eventType`), which the adapter maps to Orisun’s reserved `__eventType` for every read, V2 consistency query, subscription and index definition. Payload fields retain their application names. Events have no envelope ID: select one event by its type and the `<eventType>Id` field of its data, and declare an index for that field.
 
 PII lookup indexes use protected blind-index fields, not plaintext event fields. See `docs/protected-pii-events.md`.
 

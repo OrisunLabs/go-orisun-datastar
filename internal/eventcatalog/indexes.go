@@ -7,7 +7,7 @@ import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/todo"
 )
 
-func BoundaryIndexes() []eventstore.BoundaryIndexDefinition {
+func applicationIndexes() []eventstore.BoundaryIndexDefinition {
 	return []eventstore.BoundaryIndexDefinition{
 		{Name: "account_deletion_operation", Fields: []string{"operationId"}, EventTypes: []string{auth.AccountDeletionRequested}},
 		{Name: "account_deletion_effect_completion", Fields: []string{"scopes.accountDeletedId"}, EventTypes: []string{auth.AccountDeletionCompleted}},

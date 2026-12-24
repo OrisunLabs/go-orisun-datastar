@@ -27,6 +27,7 @@ it. Port the pattern, not the application's domain (ledger, parties, banking).
 | UI kit for the markup pages share, guarded | `internal/views/kit.templ` |
 | Generated `*_templ.go` files stay out of git | `.gitignore`, `Taskfile.yml` |
 | Events have no envelope ID: identity is `<eventType>Id` in the data, guarded | `internal/eventstore/types.go`, `selector_architecture_test.go` |
+| Several event boundaries: a manifest each, checkpoints keyed by boundary, guarded | `internal/eventstore/manifest.go`, `internal/eventcatalog/manifest.go` |
 | Pool size from `POSTGRES_MAX_CONNS` | `internal/postgres/postgres.go` |
 
 ### Batched event handling
@@ -60,6 +61,41 @@ a save by its write ID, and a fact by the `<eventType>Id` field of its data.
 PostgreSQL stores need no data migration: older events keep a hidden ID that reads
 strip. The first start replaces the read functions, and older versions cannot read
 after that. Back up, stop every node, then start the new version.
+
+### Event boundaries
+
+A boundary is a separate event log with its own positions. One save, or one
+consistency check, never spans two. The starter runs one, `Application`, because
+accounts, profiles and todos read each other's facts. Add another for facts that
+need no shared check with those, or that must grow or be secured separately.
+
+A manifest in `internal/eventcatalog` declares a boundary's event types, indexes
+and handlers. The store refuses to save, read or subscribe to any other type
+(`eventstore.ErrForeignEvent`). Startup fails when the wired handlers differ from
+the declared ones.
+
+To add a boundary:
+
+1. Write its manifest next to `Application`. Extend the test there that compares
+   the manifest with the `events.go` files.
+2. In `cmd/server/main.go`, call `OpenBoundary` with it, build its handlers with
+   `NewPostgresCheckpointer(db, manifest.Boundary)`, check them with
+   `requireDeclaredHandlers`, and start them.
+3. Give its features that `BoundaryStore`, never the runtime.
+
+Rules across boundaries:
+
+- Refer to the other side's entity as plain data, never in `scopes`.
+- To act on another boundary's event, subscribe to its store and call your own
+  command. That command must be idempotent: the two writes are not atomic.
+- A read model built from two boundaries needs a `boundary` column in its
+  `<owner>_event_positions` key, because positions repeat across boundaries.
+- Do not move event types out of a boundary that has stored events: the old
+  events stay behind. Renaming a boundary likewise starts an empty log.
+
+Migration 007 adds the boundary to stored checkpoints, and the next start assigns
+existing ones to `ORISUN_GENERAL_BOUNDARY`. Older versions cannot save checkpoints
+after that, so stop every node first.
 
 ### Command clock
 
@@ -123,10 +159,9 @@ Ordered so that each step makes the next one smaller.
 | # | Pattern | Starter today | Notes |
 | --- | --- | --- | --- |
 | 1 | Rest of the UI kit: filters, registers with keyset pagination, detail and timeline | No page needs them yet | Add each with the first page that uses it |
-| 2 | Several event boundaries: `BoundaryStore`, per-boundary manifest of events, indexes and handlers, checkpoints keyed by boundary | One boundary | Changes the adapter, the catalog and the checkpoint keys |
-| 3 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |
-| 4 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
-| 5 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
+| 2 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |
+| 3 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
+| 4 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
 
 ## Needs a decision
 

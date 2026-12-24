@@ -7,6 +7,7 @@ type OpsDashboardSnapshot struct {
 }
 
 type OpsEventHandlerMetric struct {
+	Boundary             string `json:"boundary"`
 	Name                 string `json:"name"`
 	Running              bool   `json:"running"`
 	LastEventType        string `json:"lastEventType"`

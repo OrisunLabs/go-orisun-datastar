@@ -33,6 +33,7 @@ templ OpsMetrics(snapshot OpsDashboardSnapshot) {
 							<tr>
 								<td>
 									<div class="font-semibold">{ handler.Name }</div>
+									<div class="text-xs opacity-60">{ handler.Boundary }</div>
 									if handler.LastError != "" {
 										<div class="text-error text-sm">{ handler.LastError }</div>
 									}

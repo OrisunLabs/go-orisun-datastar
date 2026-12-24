@@ -26,7 +26,7 @@ func note(ctx context.Context, saver eventstore.SaverV2, reader eventstore.Lates
 	return err
 }
 
-func occurrences(t *testing.T, store *eventstore.EmbeddedOrisun) []eventstore.ResolvedEvent {
+func occurrences(t *testing.T, store *eventstore.BoundaryStore) []eventstore.ResolvedEvent {
 	t.Helper()
 	events, err := store.GetEvents(t.Context(), eventstore.NoEventPosition, 100, eventstore.Forward, eventstore.Query{})
 	if err != nil {
@@ -138,7 +138,7 @@ func TestRaceReportsCommandsThatNeverMet(t *testing.T) {
 
 func TestFaultsStopCallsBeforeTheStore(t *testing.T) {
 	store, failure := New(t), errors.New("unavailable")
-	faults := &Faults{EmbeddedOrisun: store, OnRead: func([]eventstore.Criterion) error { return failure }}
+	faults := &Faults{BoundaryStore: store, OnRead: func([]eventstore.Criterion) error { return failure }}
 	if err := note(t.Context(), faults, faults); !errors.Is(err, failure) {
 		t.Fatalf("read fault: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestFaultsStopCallsBeforeTheStore(t *testing.T) {
 
 func TestAssertConsistencyComparesQueryAndPosition(t *testing.T) {
 	store := New(t)
-	recorder := &Recorder{EmbeddedOrisun: store}
+	recorder := &Recorder{BoundaryStore: store}
 	if err := note(t.Context(), store, recorder); err != nil {
 		t.Fatal(err)
 	}

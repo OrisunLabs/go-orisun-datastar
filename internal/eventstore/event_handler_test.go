@@ -215,6 +215,8 @@ type recordingCheckpointer struct {
 	notification chan struct{}
 }
 
+func (*recordingCheckpointer) Boundary() string { return "test" }
+
 func (c *recordingCheckpointer) GetCheckpoint(context.Context, string) (Position, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -33,7 +33,7 @@ func (s *registrationReadyState) RegistrationReady(_ context.Context, id string)
 	s.reads.Add(1)
 	return s.ready.Load(), nil
 }
-func pendingHTTPRegistration(t *testing.T) (*eventstore.EmbeddedOrisun, *signupKeys, auth.StartUserRegistrationResult) {
+func pendingHTTPRegistration(t *testing.T) (*eventstore.BoundaryStore, *signupKeys, auth.StartUserRegistrationResult) {
 	t.Helper()
 	store := eventstoretest.New(t)
 	keys := &signupKeys{keys: map[string]protectedpii.SubjectDataKey{}}
@@ -50,7 +50,7 @@ func pendingHTTPRegistration(t *testing.T) (*eventstore.EmbeddedOrisun, *signupK
 	}
 	return store, keys, pending
 }
-func acceptHTTPRegistration(t *testing.T, store *eventstore.EmbeddedOrisun, keys *signupKeys) {
+func acceptHTTPRegistration(t *testing.T, store *eventstore.BoundaryStore, keys *signupKeys) {
 	t.Helper()
 	started, err := auth.DecodeUserRegistrationStartedEvent(signupFacts(t, store, auth.UserRegistrationStarted)[0].Event)
 	if err != nil {

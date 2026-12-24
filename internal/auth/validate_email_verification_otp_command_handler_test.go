@@ -12,7 +12,7 @@ import (
 
 func TestValidateOTPStoresBothIndependentObservations(t *testing.T) {
 	store, user, otp := otpStore(t)
-	reader := &eventstoretest.Recorder{EmbeddedOrisun: store}
+	reader := &eventstoretest.Recorder{BoundaryStore: store}
 	err := ValidateEmailVerificationOTPCommandHandler(t.Context(), ValidateEmailVerificationOTPCommand{UserRegistrationStartedID: user, Code: "123456"}, store, reader)
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func TestValidateOTPRejectsConcurrentReplacement(t *testing.T) {
 	}
 }
 
-func otpStore(t *testing.T) (*eventstore.EmbeddedOrisun, string, string) {
+func otpStore(t *testing.T) (*eventstore.BoundaryStore, string, string) {
 	t.Helper()
 	user, otp := uuidv7.NewString(), uuidv7.NewString()
 	store := eventstoretest.New(t,

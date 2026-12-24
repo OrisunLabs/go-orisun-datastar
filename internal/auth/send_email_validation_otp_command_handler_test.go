@@ -40,7 +40,7 @@ func TestSendEmailValidationOTPOwnsContextAndSkipsRedelivery(t *testing.T) {
 	}
 }
 
-func emailCommandFixture(t *testing.T) (*eventstore.EmbeddedOrisun, views.User, *authTestKeys) {
+func emailCommandFixture(t *testing.T) (*eventstore.BoundaryStore, views.User, *authTestKeys) {
 	t.Helper()
 	store := eventstoretest.New(t)
 	keys := &authTestKeys{keys: map[string]protectedpii.SubjectDataKey{}}
@@ -64,7 +64,7 @@ func (s *commandTestEmailSender) Send(_ context.Context, message email.Message) 
 	return nil
 }
 
-func pendingEmailFixture(t *testing.T) (*eventstore.EmbeddedOrisun, StartUserRegistrationResult, *authTestKeys) {
+func pendingEmailFixture(t *testing.T) (*eventstore.BoundaryStore, StartUserRegistrationResult, *authTestKeys) {
 	t.Helper()
 	store := eventstoretest.New(t)
 	keys := &authTestKeys{keys: map[string]protectedpii.SubjectDataKey{}}

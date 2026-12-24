@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/dbsql"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/postgres"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/postgres/postgrestest"
 )
@@ -77,6 +78,18 @@ func TestMigrateCarriesEvidenceFromDatabaseWithoutLedger(t *testing.T) {
 	}
 	if countRows(t, pool, "projector_checkpoint") != 1 || countRows(t, pool, "todo_items") != 2 {
 		t.Fatal("adopting the ledger lost existing rows")
+	}
+	// The checkpoint waits for startup to name its boundary. Without this its
+	// handler would start over.
+	db := dbsql.New(pool)
+	if assigned, err := db.AssignCheckpointsWithoutBoundary(t.Context(), "app"); err != nil || assigned != 1 {
+		t.Fatalf("assigned %d checkpoints, error = %v, want 1", assigned, err)
+	}
+	if assigned, err := db.AssignCheckpointsWithoutBoundary(t.Context(), "other"); err != nil || assigned != 0 {
+		t.Fatalf("a second boundary took %d checkpoints, error = %v", assigned, err)
+	}
+	if row, err := db.GetEventHandlerCheckpoint(t.Context(), dbsql.GetEventHandlerCheckpointParams{Boundary: "app", Name: "projection"}); err != nil || row.CommitPosition != 42 || row.PreparePosition != 41 {
+		t.Fatalf("checkpoint = %+v, error = %v, want 42/41", row, err)
 	}
 	for table, want := range map[string]string{
 		"todo_event_positions":    "todo 10/9 TodoCreated, todo 12/11 TodoRenamed",

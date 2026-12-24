@@ -2,6 +2,8 @@ package eventstore
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"strings"
 
 	orisunapi "github.com/OrisunLabs/Orisun/orisun"
@@ -13,8 +15,8 @@ type BoundaryIndexDefinition struct {
 	EventTypes []string
 }
 
-func (s *EmbeddedOrisun) EnsureBoundaryIndexes(ctx context.Context, definitions []BoundaryIndexDefinition) error {
-	for _, definition := range definitions {
+func ensureIndexes(ctx context.Context, manager orisunapi.BoundaryIndexManager, manifest Manifest) error {
+	for _, definition := range manifest.Indexes {
 		fields := make([]orisunapi.BoundaryIndexField, 0, len(definition.Fields))
 		for _, field := range definition.Fields {
 			fields = append(fields, orisunapi.BoundaryIndexField{JsonKey: toOrisunQueryKey(field), ValueType: "text"})
@@ -29,8 +31,15 @@ func (s *EmbeddedOrisun) EnsureBoundaryIndexes(ctx context.Context, definitions 
 		if len(conditions) > 1 {
 			combinator = orisunapi.IndexCombinatorOR
 		}
-		if err := s.indexManager.CreateBoundaryIndex(ctx, s.boundary, definition.Name, fields, conditions, combinator); err != nil && !isDuplicateIndexError(err) {
-			return err
+		err := manager.CreateBoundaryIndex(ctx, manifest.Boundary, definition.Name, fields, conditions, combinator)
+		if err != nil && isDuplicateIndexError(err) {
+			// Installing the same definition again succeeds, so this one differs
+			// from what is stored. Queries still work, only without the new index.
+			slog.Warn("event index keeps its older definition; give the changed index a new name", "boundary", manifest.Boundary, "index", definition.Name, "err", err)
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("install index %q of event boundary %q: %w", definition.Name, manifest.Boundary, err)
 		}
 	}
 	return nil

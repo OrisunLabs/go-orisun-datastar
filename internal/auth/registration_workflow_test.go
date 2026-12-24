@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-func stagedRegistration(t *testing.T, store *eventstore.EmbeddedOrisun, keys *authTestKeys) StartUserRegistrationResult {
+func stagedRegistration(t *testing.T, store *eventstore.BoundaryStore, keys *authTestKeys) StartUserRegistrationResult {
 	t.Helper()
 	result, err := StartUserRegistrationCommandHandler(t.Context(), StartUserRegistrationCommand{Username: "staged-user", Email: "staged@example.com", Password: "secret123", FirstName: "Staged", LastName: "User", YearOfBirth: 1990}, store, store, keys)
 	if err != nil {
@@ -18,7 +18,7 @@ func stagedRegistration(t *testing.T, store *eventstore.EmbeddedOrisun, keys *au
 	}
 	return result
 }
-func verifyStagedRegistration(t *testing.T, store *eventstore.EmbeddedOrisun, result StartUserRegistrationResult) {
+func verifyStagedRegistration(t *testing.T, store *eventstore.BoundaryStore, result StartUserRegistrationResult) {
 	t.Helper()
 	generated, err := GenerateEmailVerificationOTPCommandHandler(t.Context(), GenerateEmailVerificationOTPCommand{UserRegistrationStartedID: result.UserRegistrationStartedID}, store, store)
 	if err != nil {
@@ -29,7 +29,7 @@ func verifyStagedRegistration(t *testing.T, store *eventstore.EmbeddedOrisun, re
 	}
 }
 
-func executeRegistrationForTest(t *testing.T, store *eventstore.EmbeddedOrisun, keys SubjectPiiKeyReader) {
+func executeRegistrationForTest(t *testing.T, store *eventstore.BoundaryStore, keys SubjectPiiKeyReader) {
 	t.Helper()
 	execute := &RegistrationExecutionEventHandler{saver: store, retriever: store, keys: keys}
 	for _, e := range resetOutcomeFacts(t, store, EmailVerificationOTPValidated) {
@@ -38,7 +38,7 @@ func executeRegistrationForTest(t *testing.T, store *eventstore.EmbeddedOrisun, 
 		}
 	}
 }
-func completeRegistrationForTest(t *testing.T, store *eventstore.EmbeddedOrisun) {
+func completeRegistrationForTest(t *testing.T, store *eventstore.BoundaryStore) {
 	t.Helper()
 	complete := &RegistrationCompletionEventHandler{saver: store, retriever: store}
 	for _, e := range resetOutcomeFacts(t, store, UserRegistered) {

@@ -9,28 +9,46 @@ import (
 	"context"
 )
 
+const assignCheckpointsWithoutBoundary = `-- name: AssignCheckpointsWithoutBoundary :execrows
+UPDATE projector_checkpoint SET boundary = $1 WHERE boundary = ''
+`
+
+// Checkpoints saved before they recorded a boundary (migration 007).
+func (q *Queries) AssignCheckpointsWithoutBoundary(ctx context.Context, boundary string) (int64, error) {
+	result, err := q.db.Exec(ctx, assignCheckpointsWithoutBoundary, boundary)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getEventHandlerCheckpoint = `-- name: GetEventHandlerCheckpoint :one
 SELECT commit_position::bigint, prepare_position::bigint
 FROM projector_checkpoint
-WHERE name = $1
+WHERE boundary = $1 AND name = $2
 `
+
+type GetEventHandlerCheckpointParams struct {
+	Boundary string `json:"boundary"`
+	Name     string `json:"name"`
+}
 
 type GetEventHandlerCheckpointRow struct {
 	CommitPosition  int64 `json:"commit_position"`
 	PreparePosition int64 `json:"prepare_position"`
 }
 
-func (q *Queries) GetEventHandlerCheckpoint(ctx context.Context, name string) (GetEventHandlerCheckpointRow, error) {
-	row := q.db.QueryRow(ctx, getEventHandlerCheckpoint, name)
+func (q *Queries) GetEventHandlerCheckpoint(ctx context.Context, arg GetEventHandlerCheckpointParams) (GetEventHandlerCheckpointRow, error) {
+	row := q.db.QueryRow(ctx, getEventHandlerCheckpoint, arg.Boundary, arg.Name)
 	var i GetEventHandlerCheckpointRow
 	err := row.Scan(&i.CommitPosition, &i.PreparePosition)
 	return i, err
 }
 
 const upsertEventHandlerCheckpoint = `-- name: UpsertEventHandlerCheckpoint :exec
-INSERT INTO projector_checkpoint (id, name, commit_position, prepare_position, updated_at)
-VALUES ($1, $2, $3, $4, now())
-ON CONFLICT (name) DO UPDATE
+INSERT INTO projector_checkpoint (id, boundary, name, commit_position, prepare_position, updated_at)
+VALUES ($1, $2, $3, $4, $5, now())
+ON CONFLICT (boundary, name) DO UPDATE
 SET commit_position = EXCLUDED.commit_position,
     prepare_position = EXCLUDED.prepare_position,
     updated_at = now()
@@ -38,6 +56,7 @@ SET commit_position = EXCLUDED.commit_position,
 
 type UpsertEventHandlerCheckpointParams struct {
 	ID              string `json:"id"`
+	Boundary        string `json:"boundary"`
 	Name            string `json:"name"`
 	CommitPosition  int64  `json:"commit_position"`
 	PreparePosition int64  `json:"prepare_position"`
@@ -46,6 +65,7 @@ type UpsertEventHandlerCheckpointParams struct {
 func (q *Queries) UpsertEventHandlerCheckpoint(ctx context.Context, arg UpsertEventHandlerCheckpointParams) error {
 	_, err := q.db.Exec(ctx, upsertEventHandlerCheckpoint,
 		arg.ID,
+		arg.Boundary,
 		arg.Name,
 		arg.CommitPosition,
 		arg.PreparePosition,

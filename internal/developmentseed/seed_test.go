@@ -103,7 +103,7 @@ func TestSeedResumesIncompleteRegistrationAndTodoHistory(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			s := eventstoretest.New(t)
 			keys := memoryKeys{}
-			interrupted := &eventstoretest.Faults{EmbeddedOrisun: s, OnSave: func(events []eventstore.DomainEvent) error {
+			interrupted := &eventstoretest.Faults{BoundaryStore: s, OnSave: func(events []eventstore.DomainEvent) error {
 				for _, event := range events {
 					if event.EventType == kind {
 						return errors.New("interrupted seed")

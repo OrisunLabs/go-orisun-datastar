@@ -105,6 +105,7 @@ type ProjectorCheckpoint struct {
 	CommitPosition  int64              `json:"commit_position"`
 	PreparePosition int64              `json:"prepare_position"`
 	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+	Boundary        string             `json:"boundary"`
 }
 
 type SubjectPiiKey struct {

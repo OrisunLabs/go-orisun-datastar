@@ -106,7 +106,7 @@ The app has useful defaults. Override these environment variables when needed:
 | `POSTGRES_DB` | `go_orisun_datastar` | Postgres database |
 | `POSTGRES_USE_SSL` | `false` | Enables required SSL mode when true |
 | `POSTGRES_MAX_CONNS` | pgx default | Application connection pool size |
-| `ORISUN_GENERAL_BOUNDARY` | `go_orisun_datastar` | Orisun boundary name |
+| `ORISUN_GENERAL_BOUNDARY` | `go_orisun_datastar` | Name of the application event boundary; changing it starts an empty event log |
 | `UPLOAD_DIR` | `static/uploads` | Local upload destination |
 | `UPLOAD_BASE_URL` | `/static/uploads` | Public URL prefix for uploaded files |
 | `BETTER_AUTH_SECRET` | development secret | Session/auth secret |

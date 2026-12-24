@@ -67,3 +67,34 @@ func Empty(t testing.TB) *pgxpool.Pool {
 	t.Cleanup(pool.Close)
 	return pool
 }
+
+// Database returns the connection settings of a new, empty database, and drops
+// it when the test ends. Use it for Orisun itself, whose tables have fixed
+// schemas; everything else fits in the cheaper New. The role in
+// TEST_DATABASE_URL must be allowed to create databases.
+func Database(t testing.TB) *pgx.ConnConfig {
+	t.Helper()
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL is required for PostgreSQL checks")
+	}
+	ctx := context.Background()
+	admin, err := pgx.Connect(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = admin.Close(ctx) })
+	name := "test_" + strings.ReplaceAll(uuidv7.NewString(), "-", "")
+	database := pgx.Identifier{name}.Sanitize()
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+database); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if _, err := admin.Exec(ctx, "DROP DATABASE "+database+" WITH (FORCE)"); err != nil {
+			t.Error(err)
+		}
+	})
+	config := admin.Config().Copy()
+	config.Database = name
+	return config
+}

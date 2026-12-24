@@ -8,7 +8,7 @@ import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 )
 
-func deletionWorkflowFixture(t *testing.T) (*eventstore.EmbeddedOrisun, RequestAccountDeletionCommand) {
+func deletionWorkflowFixture(t *testing.T) (*eventstore.BoundaryStore, RequestAccountDeletionCommand) {
 	t.Helper()
 	owner := uuidv7.NewString()
 	store := eventstoretest.New(t, registeredAuthEvent(t, owner))

@@ -37,7 +37,7 @@ func Reading(eventType string, keys ...string) Match {
 func (m Match) selects(criteria []eventstore.Criterion) bool { return m == nil || m(criteria) }
 
 type afterRead struct {
-	*eventstore.EmbeddedOrisun
+	*eventstore.BoundaryStore
 	t        testing.TB
 	match    Match
 	compete  func()
@@ -49,9 +49,9 @@ type afterRead struct {
 // The test fails if no read matches, because the race never happened, or if a
 // second one does, because the command reloaded authority instead of guarding
 // its first observation.
-func AfterRead(t testing.TB, store *eventstore.EmbeddedOrisun, match Match, compete func()) eventstore.LatestRetriever {
+func AfterRead(t testing.TB, store *eventstore.BoundaryStore, match Match, compete func()) eventstore.LatestRetriever {
 	t.Helper()
-	reader := &afterRead{EmbeddedOrisun: store, t: t, match: match, compete: compete}
+	reader := &afterRead{BoundaryStore: store, t: t, match: match, compete: compete}
 	t.Cleanup(func() {
 		if reader.matching != 1 {
 			t.Errorf("command made %d matching reads, want 1", reader.matching)
@@ -61,7 +61,7 @@ func AfterRead(t testing.TB, store *eventstore.EmbeddedOrisun, match Match, comp
 }
 
 func (r *afterRead) GetLatestByCriteria(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-	latest, err := r.EmbeddedOrisun.GetLatestByCriteria(ctx, criteria)
+	latest, err := r.BoundaryStore.GetLatestByCriteria(ctx, criteria)
 	if err == nil && r.match.selects(criteria) {
 		r.matching++
 		if r.matching == 1 {
@@ -73,7 +73,7 @@ func (r *afterRead) GetLatestByCriteria(ctx context.Context, criteria []eventsto
 
 // raceGate holds the first two matching reads until both have happened.
 type raceGate struct {
-	*eventstore.EmbeddedOrisun
+	*eventstore.BoundaryStore
 	match     Match
 	arrivals  atomic.Int32
 	open      chan struct{}
@@ -81,7 +81,7 @@ type raceGate struct {
 }
 
 func (g *raceGate) GetLatestByCriteria(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-	latest, err := g.EmbeddedOrisun.GetLatestByCriteria(ctx, criteria)
+	latest, err := g.BoundaryStore.GetLatestByCriteria(ctx, criteria)
 	if err != nil || !g.match.selects(criteria) {
 		return latest, err
 	}
@@ -102,9 +102,9 @@ func (g *raceGate) GetLatestByCriteria(ctx context.Context, criteria []eventstor
 // may write, and requires one to succeed and the other to fail with
 // eventstore.ErrConflict. Match must select exactly one read per command. The
 // commands run on their own goroutines, so they must not call t.Fatal.
-func Race(t testing.TB, store *eventstore.EmbeddedOrisun, match Match, first, second func(eventstore.LatestRetriever) error) {
+func Race(t testing.TB, store *eventstore.BoundaryStore, match Match, first, second func(eventstore.LatestRetriever) error) {
 	t.Helper()
-	gate := &raceGate{EmbeddedOrisun: store, match: match, open: make(chan struct{}), abandoned: make(chan struct{})}
+	gate := &raceGate{BoundaryStore: store, match: match, open: make(chan struct{}), abandoned: make(chan struct{})}
 	results := make(chan error, 2)
 	for _, run := range []func(eventstore.LatestRetriever) error{first, second} {
 		go func() { results <- run(gate) }()
@@ -125,12 +125,12 @@ func Race(t testing.TB, store *eventstore.EmbeddedOrisun, match Match, first, se
 
 // Recorder keeps every observation a command reads, in order.
 type Recorder struct {
-	*eventstore.EmbeddedOrisun
+	*eventstore.BoundaryStore
 	Observations []eventstore.ConsistencyObservation
 }
 
 func (r *Recorder) GetLatestByCriteria(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-	latest, err := r.EmbeddedOrisun.GetLatestByCriteria(ctx, criteria)
+	latest, err := r.BoundaryStore.GetLatestByCriteria(ctx, criteria)
 	if err == nil {
 		r.Observations = append(r.Observations, eventstore.ConsistencyObservation{Query: eventstore.Query{Criteria: criteria}, Position: latest.ContextPosition})
 	}
@@ -140,7 +140,7 @@ func (r *Recorder) GetLatestByCriteria(ctx context.Context, criteria []eventstor
 // Faults fails reads or saves for which the hook returns an error, before they
 // reach Orisun. A nil hook never fails.
 type Faults struct {
-	*eventstore.EmbeddedOrisun
+	*eventstore.BoundaryStore
 	OnRead func([]eventstore.Criterion) error
 	OnSave func([]eventstore.DomainEvent) error
 }
@@ -151,7 +151,7 @@ func (f *Faults) GetLatestByCriteria(ctx context.Context, criteria []eventstore.
 			return eventstore.LatestByCriteriaResult{}, err
 		}
 	}
-	return f.EmbeddedOrisun.GetLatestByCriteria(ctx, criteria)
+	return f.BoundaryStore.GetLatestByCriteria(ctx, criteria)
 }
 
 func (f *Faults) SaveEventsV2(ctx context.Context, events []eventstore.DomainEvent, observations []eventstore.ConsistencyObservation) (eventstore.WriteResult, error) {
@@ -160,12 +160,12 @@ func (f *Faults) SaveEventsV2(ctx context.Context, events []eventstore.DomainEve
 			return eventstore.WriteResult{}, err
 		}
 	}
-	return f.EmbeddedOrisun.SaveEventsV2(ctx, events, observations)
+	return f.BoundaryStore.SaveEventsV2(ctx, events, observations)
 }
 
 // AssertConsistency requires the write to have persisted exactly the wanted
 // observations, each with its own position. Tag and criterion order is ignored.
-func AssertConsistency(t testing.TB, store *eventstore.EmbeddedOrisun, writeID string, want []eventstore.ConsistencyObservation) {
+func AssertConsistency(t testing.TB, store *eventstore.BoundaryStore, writeID string, want []eventstore.ConsistencyObservation) {
 	t.Helper()
 	stored, err := store.GetWriteContext(t.Context(), writeID)
 	if err != nil {

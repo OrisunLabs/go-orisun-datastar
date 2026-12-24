@@ -3,6 +3,7 @@ package eventstore
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"math/rand"
@@ -74,6 +75,9 @@ func NewGlobalEventHandler(config GlobalEventHandlerConfig) (*GlobalEventHandler
 	if config.Checkpointer == nil {
 		return nil, errors.New("event handler checkpointer is required")
 	}
+	if source, ok := config.Subscriber.(interface{ Boundary() string }); ok && source.Boundary() != config.Checkpointer.Boundary() {
+		return nil, fmt.Errorf("handler %q reads boundary %q but checkpoints boundary %q", config.Name, source.Boundary(), config.Checkpointer.Boundary())
+	}
 	if config.Name == "" {
 		return nil, errors.New("event handler name is required")
 	}
@@ -125,11 +129,15 @@ func NewGlobalEventHandler(config GlobalEventHandlerConfig) (*GlobalEventHandler
 	}, nil
 }
 
+func (h *GlobalEventHandler) id() HandlerID {
+	return HandlerID{Boundary: h.checkpointer.Boundary(), Name: h.name}
+}
+
 func (h *GlobalEventHandler) StartSubscribing(ctx context.Context) error {
 	h.mu.Lock()
 	if h.cancel != nil {
 		h.mu.Unlock()
-		h.logger.Info("event handler is already subscribing", "handler", h.name)
+		h.logger.Info("event handler is already subscribing", "boundary", h.checkpointer.Boundary(), "handler", h.name)
 		return nil
 	}
 	subscriptionCtx, cancel := context.WithCancel(ctx)
@@ -147,11 +155,11 @@ func (h *GlobalEventHandler) StopSubscribing() {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.cancel != nil {
-		h.logger.Info("stopping event handler subscription", "handler", h.name)
+		h.logger.Info("stopping event handler subscription", "boundary", h.checkpointer.Boundary(), "handler", h.name)
 		h.cancel()
 		h.wg.Wait()
 		h.cancel = nil
-		h.metrics.HandlerStopped(h.name)
+		h.metrics.HandlerStopped(h.id())
 	}
 }
 
@@ -162,7 +170,7 @@ func (h *GlobalEventHandler) run(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			h.logger.Error("event handler checkpoint lookup failed", "handler", h.name, "attempt", attempt+1, "err", err)
+			h.logger.Error("event handler checkpoint lookup failed", "boundary", h.checkpointer.Boundary(), "handler", h.name, "attempt", attempt+1, "err", err)
 			if waitErr := sleepWithContext(ctx, retryDelay(5*time.Second, 60*time.Second, 2*time.Second, attempt)); waitErr != nil {
 				return
 			}
@@ -172,8 +180,8 @@ func (h *GlobalEventHandler) run(ctx context.Context) {
 			position = NoEventPosition
 		}
 
-		h.logger.Info("starting event handler subscription", "handler", h.name, "commit", position.Commit, "prepare", position.Prepare, "attempt", attempt+1)
-		h.metrics.HandlerStarted(h.name, position)
+		h.logger.Info("starting event handler subscription", "boundary", h.checkpointer.Boundary(), "handler", h.name, "commit", position.Commit, "prepare", position.Prepare, "attempt", attempt+1)
+		h.metrics.HandlerStarted(h.id(), position)
 		err = h.processSubscription(ctx, position)
 
 		if ctx.Err() != nil {
@@ -181,9 +189,9 @@ func (h *GlobalEventHandler) run(ctx context.Context) {
 		}
 
 		if err != nil {
-			h.logger.Error("event handler subscription ended", "handler", h.name, "attempt", attempt+1, "err", err)
+			h.logger.Error("event handler subscription ended", "boundary", h.checkpointer.Boundary(), "handler", h.name, "attempt", attempt+1, "err", err)
 		} else {
-			h.logger.Warn("event handler subscription ended without error", "handler", h.name, "attempt", attempt+1)
+			h.logger.Warn("event handler subscription ended without error", "boundary", h.checkpointer.Boundary(), "handler", h.name, "attempt", attempt+1)
 		}
 		if err := sleepWithContext(ctx, retryDelay(5*time.Second, 60*time.Second, 2*time.Second, attempt)); err != nil {
 			return
@@ -285,16 +293,16 @@ func (h *GlobalEventHandler) retryBatchProcessing(ctx context.Context, events []
 		started := time.Now()
 		err := h.handleEvents(ctx, events)
 		if err == nil {
-			h.logger.Info("event handler processed batch", "handler", h.name, "batchSize", len(events), "firstPosition", events[0].Position, "lastPosition", events[len(events)-1].Position, "retryCount", retryCount, "duration", time.Since(started))
-			h.metrics.BatchProcessed(h.name, events)
+			h.logger.Info("event handler processed batch", "boundary", h.checkpointer.Boundary(), "handler", h.name, "batchSize", len(events), "firstPosition", events[0].Position, "lastPosition", events[len(events)-1].Position, "retryCount", retryCount, "duration", time.Since(started))
+			h.metrics.BatchProcessed(h.id(), events)
 			return nil
 		}
 		if errors.Is(err, ErrAwaitingDependency) {
-			h.logger.Info("event handler waiting for a dependency", "handler", h.name, "batchSize", len(events), "retryCount", retryCount, "reason", err)
+			h.logger.Info("event handler waiting for a dependency", "boundary", h.checkpointer.Boundary(), "handler", h.name, "batchSize", len(events), "retryCount", retryCount, "reason", err)
 		} else {
-			h.logger.Error("event handler failed processing batch", "handler", h.name, "batchSize", len(events), "retryCount", retryCount, "err", err)
+			h.logger.Error("event handler failed processing batch", "boundary", h.checkpointer.Boundary(), "handler", h.name, "batchSize", len(events), "retryCount", retryCount, "err", err)
 		}
-		h.metrics.BatchFailed(h.name, events, err)
+		h.metrics.BatchFailed(h.id(), events, err)
 		if h.maxBatchRetries != -1 && retryCount >= h.maxBatchRetries-1 {
 			return err
 		}
@@ -311,13 +319,13 @@ func (h *GlobalEventHandler) retryCheckpointUpdate(ctx context.Context, position
 		}
 		err := h.checkpointer.UpdateCheckpoint(ctx, h.name, position)
 		if err == nil {
-			h.logger.Info("event handler checkpoint updated", "handler", h.name, "commit", position.Commit, "prepare", position.Prepare, "retryCount", retryCount)
-			h.metrics.CheckpointUpdated(h.name, position)
+			h.logger.Info("event handler checkpoint updated", "boundary", h.checkpointer.Boundary(), "handler", h.name, "commit", position.Commit, "prepare", position.Prepare, "retryCount", retryCount)
+			h.metrics.CheckpointUpdated(h.id(), position)
 			checkpointProgress.Add(1)
 			return nil
 		}
 
-		h.logger.Error("event handler checkpoint update failed", "handler", h.name, "commit", position.Commit, "prepare", position.Prepare, "retryCount", retryCount, "err", err)
+		h.logger.Error("event handler checkpoint update failed", "boundary", h.checkpointer.Boundary(), "handler", h.name, "commit", position.Commit, "prepare", position.Prepare, "retryCount", retryCount, "err", err)
 		if waitErr := sleepWithContext(ctx, retryDelay(500*time.Millisecond, 10*time.Second, 500*time.Millisecond, retryCount)); waitErr != nil {
 			return waitErr
 		}

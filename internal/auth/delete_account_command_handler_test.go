@@ -117,7 +117,7 @@ func TestDeleteAccountPreservesCleanupOrderAndRetriesFailures(t *testing.T) {
 			store := eventstoretest.New(t, registeredAuthEvent(t, owner))
 			command := DeleteAccountCommand{AccountDeletedID: uuidv7.NewString(), UserRegisteredID: owner, AuthUserID: owner}
 			effects := &deletionFailureEffects{fail: stage}
-			saver := &eventstoretest.Faults{EmbeddedOrisun: store, OnSave: func([]eventstore.DomainEvent) error {
+			saver := &eventstoretest.Faults{BoundaryStore: store, OnSave: func([]eventstore.DomainEvent) error {
 				effects.order = append(effects.order, "save")
 				if effects.fail == "save" {
 					return errors.New("save failure")

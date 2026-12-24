@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
@@ -47,7 +48,6 @@ type appComponents struct {
 	todoProjection    *todo.PostgreSQLProjectionRepository
 	profileReadModel  *profile.ReadModel
 	profileProjection *profile.PostgreSQLProjectionRepository
-	checkpointer      eventstore.Checkpointer
 	emailSender       email.Sender
 	profileStorage    profile.ObjectStore
 	piiKeys           *auth.SubjectPiiKeyStore
@@ -113,28 +113,39 @@ func run(ctx context.Context, stop context.CancelFunc, cfg config.Config, opts r
 		return nil
 	}
 
-	orisunStore, err := startEventStore(ctx, cfg)
+	orisun, err := startEventStore(ctx, cfg)
 	if err != nil {
 		return err
 	}
-	defer orisunStore.Close(context.Background())
+	defer orisun.Close(context.Background())
+	manifest := eventcatalog.Application(cfg.OrisunBoundary)
+	events, err := orisun.OpenBoundary(ctx, manifest)
+	if err != nil {
+		return err
+	}
+	if _, err := dbsql.New(db).AssignCheckpointsWithoutBoundary(ctx, manifest.Boundary); err != nil {
+		return fmt.Errorf("assign event-handler checkpoints to boundary %q: %w", manifest.Boundary, err)
+	}
 
-	bus, err := natsbus.FromConn(orisunStore.NATSConnection())
+	bus, err := natsbus.FromConn(orisun.NATSConnection())
 	if err != nil {
 		return fmt.Errorf("borrow embedded orisun nats: %w", err)
 	}
 	defer bus.Close()
 
 	viewStore := newViewStore(bus, logger)
-	components := newAppComponents(db, orisunStore, cfg, logger)
+	components := newAppComponents(db, cfg, logger)
 	var seeded developmentseed.Result
 	if opts.seedOnly {
-		seeded, err = developmentseed.Seed(ctx, orisunStore, components.piiKeys)
+		seeded, err = developmentseed.Seed(ctx, events, components.piiKeys)
 		if err != nil {
 			return fmt.Errorf("seed development data: %w", err)
 		}
 	}
-	factories := eventHandlerFactories(orisunStore, bus, cfg, components, logger)
+	factories := applicationHandlers(events, eventstore.NewPostgresCheckpointer(db, manifest.Boundary), bus, cfg, components, logger)
+	if err := requireDeclaredHandlers(manifest, factories); err != nil {
+		return err
+	}
 	if opts.seedOnly {
 		factories = projectionFactories(factories)
 	}
@@ -165,8 +176,8 @@ func run(ctx context.Context, stop context.CancelFunc, cfg config.Config, opts r
 		Verifications:          components.verifications,
 		Todos:                  components.todoReadModel,
 		Profiles:               components.profileReadModel,
-		EventSaver:             orisunStore,
-		EventRetriever:         orisunStore,
+		EventSaver:             events,
+		EventRetriever:         events,
 		ProfileStorage:         components.profileStorage,
 		Subscriber:             bus,
 		ViewStore:              viewStore,
@@ -213,7 +224,6 @@ func resetReadModels(ctx context.Context, db *pgxpool.Pool) error {
 
 func startEventStore(ctx context.Context, cfg config.Config) (*eventstore.EmbeddedOrisun, error) {
 	store, err := eventstore.StartEmbeddedOrisun(ctx, eventstore.EmbeddedConfig{
-		Boundary:         cfg.OrisunBoundary,
 		PostgresHost:     cfg.PostgresHost,
 		PostgresPort:     cfg.PostgresPort,
 		PostgresUser:     cfg.PostgresUser,
@@ -225,10 +235,6 @@ func startEventStore(ctx context.Context, cfg config.Config) (*eventstore.Embedd
 	})
 	if err != nil {
 		return nil, fmt.Errorf("start embedded orisun: %w", err)
-	}
-	if err := store.EnsureBoundaryIndexes(ctx, eventcatalog.BoundaryIndexes()); err != nil {
-		store.Close(context.Background())
-		return nil, fmt.Errorf("ensure orisun indexes: %w", err)
 	}
 	return store, nil
 }
@@ -242,7 +248,7 @@ func newViewStore(bus *natsbus.Bus, logger *slog.Logger) viewstore.Store {
 	return store
 }
 
-func newAppComponents(db *pgxpool.Pool, store *eventstore.EmbeddedOrisun, cfg config.Config, logger *slog.Logger) appComponents {
+func newAppComponents(db *pgxpool.Pool, cfg config.Config, logger *slog.Logger) appComponents {
 	authUsers := auth.NewAuthUserStore(db)
 	sessionManager := auth.NewSessionManager(db, authUsers, !cfg.DevelopmentCookie)
 	verifications := auth.NewVerificationStore(db)
@@ -261,7 +267,6 @@ func newAppComponents(db *pgxpool.Pool, store *eventstore.EmbeddedOrisun, cfg co
 		todoProjection:    todo.NewPostgreSQLProjectionRepository(db),
 		profileReadModel:  profileReadModel,
 		profileProjection: profile.NewPostgreSQLProjectionRepository(db),
-		checkpointer:      eventstore.NewPostgresCheckpointer(db),
 		emailSender:       email.LogSender{Logger: logger},
 		profileStorage:    profileStorage,
 		piiKeys:           piiKeys,
@@ -269,76 +274,96 @@ func newAppComponents(db *pgxpool.Pool, store *eventstore.EmbeddedOrisun, cfg co
 	}
 }
 
-func eventHandlerFactories(store *eventstore.EmbeddedOrisun, bus *natsbus.Bus, cfg config.Config, components appComponents, logger *slog.Logger) []eventHandlerFactory {
+func applicationHandlers(store *eventstore.BoundaryStore, checkpointer eventstore.Checkpointer, bus *natsbus.Bus, cfg config.Config, components appComponents, logger *slog.Logger) []eventHandlerFactory {
 	return []eventHandlerFactory{
 		{
-			name: "registration OTP",
+			name: auth.RegistrationOTPToBeGeneratedEventHandlerName,
 			create: func() (eventHandler, error) {
-				return auth.NewRegistrationOTPToBeGeneratedEventHandler(store, components.checkpointer, store, store, logger)
+				return auth.NewRegistrationOTPToBeGeneratedEventHandler(store, checkpointer, store, store, logger)
 			},
 		},
-		{name: "registration execution", create: func() (eventHandler, error) {
-			return auth.NewRegistrationExecutionEventHandler(store, components.checkpointer, store, store, components.piiKeys, logger)
+		{name: auth.RegistrationExecutionEventHandlerName, create: func() (eventHandler, error) {
+			return auth.NewRegistrationExecutionEventHandler(store, checkpointer, store, store, components.piiKeys, logger)
 		}},
-		{name: "password reset execution", create: func() (eventHandler, error) {
-			return auth.NewPasswordResetExecutionEventHandler(store, components.checkpointer, store, store, logger)
+		{name: auth.PasswordResetExecutionEventHandlerName, create: func() (eventHandler, error) {
+			return auth.NewPasswordResetExecutionEventHandler(store, checkpointer, store, store, logger)
 		}},
 		{
-			name: "password reset completion",
+			name: auth.PasswordResetCompletionEventHandlerName,
 			create: func() (eventHandler, error) {
-				return auth.NewPasswordResetCompletionEventHandler(store, components.checkpointer, store, store, logger)
+				return auth.NewPasswordResetCompletionEventHandler(store, checkpointer, store, store, logger)
 			},
 		},
 		{
-			name: "registration completion",
+			name: auth.RegistrationCompletionEventHandlerName,
 			create: func() (eventHandler, error) {
-				return auth.NewRegistrationCompletionEventHandler(store, components.checkpointer, store, store, logger)
+				return auth.NewRegistrationCompletionEventHandler(store, checkpointer, store, store, logger)
 			},
 		},
 		{
-			name: "email validation OTP",
+			name: auth.EmailValidationOTPToBeSentEventHandlerName,
 			create: func() (eventHandler, error) {
-				return auth.NewEmailValidationOTPToBeSentEventHandler(store, components.checkpointer, store, store, components.emailSender, components.piiKeys, logger)
+				return auth.NewEmailValidationOTPToBeSentEventHandler(store, checkpointer, store, store, components.emailSender, components.piiKeys, logger)
 			},
 		},
 		{
-			name: "password reset email",
+			name: auth.PasswordResetEmailToBeSentEventHandlerName,
 			create: func() (eventHandler, error) {
-				return auth.NewPasswordResetEmailToBeSentEventHandler(store, components.checkpointer, store, store, components.emailSender, cfg.AppURL, components.piiKeys, logger)
+				return auth.NewPasswordResetEmailToBeSentEventHandler(store, checkpointer, store, store, components.emailSender, cfg.AppURL, components.piiKeys, logger)
 			},
 		},
 		{
-			name:       "auth user projection",
+			name:       auth.AuthUserProjectionEventHandlerName,
 			projection: true,
 			create: func() (eventHandler, error) {
-				return auth.NewAuthUserProjectionEventHandler(store, components.checkpointer, components.authProjection, components.piiKeys, authProfileSource(), authUserInvalidator{publisher: bus}, logger)
+				return auth.NewAuthUserProjectionEventHandler(store, checkpointer, components.authProjection, components.piiKeys, authProfileSource(), authUserInvalidator{publisher: bus}, logger)
 			},
 		},
-		{name: "account deletion completion", create: func() (eventHandler, error) {
-			return auth.NewAccountDeletionCompletionEventHandler(store, components.checkpointer, store, store, logger)
+		{name: auth.AccountDeletionCompletionEventHandlerName, create: func() (eventHandler, error) {
+			return auth.NewAccountDeletionCompletionEventHandler(store, checkpointer, store, store, logger)
 		}},
 
 		{
-			name: "account deletion",
+			name: auth.AccountDeletionEventHandlerName,
 			create: func() (eventHandler, error) {
-				return auth.NewAccountDeletionEventHandler(store, components.checkpointer, store, store, components.accountDeletion, components.piiKeys, logger)
+				return auth.NewAccountDeletionEventHandler(store, checkpointer, store, store, components.accountDeletion, components.piiKeys, logger)
 			},
 		},
 		{
-			name:       "profile read model",
+			name:       profile.ProfileReadModelEventHandlerName,
 			projection: true,
 			create: func() (eventHandler, error) {
-				return profile.NewReadModelEventHandler(store, components.checkpointer, components.profileProjection, bus, components.piiKeys, logger)
+				return profile.NewReadModelEventHandler(store, checkpointer, components.profileProjection, bus, components.piiKeys, logger)
 			},
 		},
 		{
-			name:       "todo read model",
+			name:       todo.TodoReadModelEventHandlerName,
 			projection: true,
 			create: func() (eventHandler, error) {
-				return todo.NewTodoReadModelEventHandler(store, components.checkpointer, components.todoProjection, bus, logger)
+				return todo.NewTodoReadModelEventHandler(store, checkpointer, components.todoProjection, bus, logger)
 			},
 		},
 	}
+}
+
+// requireDeclaredHandlers keeps a boundary's manifest and its wiring in step.
+func requireDeclaredHandlers(manifest eventstore.Manifest, factories []eventHandlerFactory) error {
+	wired := make(map[string]struct{}, len(factories))
+	for _, factory := range factories {
+		if _, duplicate := wired[factory.name]; duplicate {
+			return fmt.Errorf("event handler %q is wired twice", factory.name)
+		}
+		if !slices.Contains(manifest.EventHandlers, factory.name) {
+			return fmt.Errorf("event handler %q is not declared by boundary %q", factory.name, manifest.Boundary)
+		}
+		wired[factory.name] = struct{}{}
+	}
+	for _, name := range manifest.EventHandlers {
+		if _, ok := wired[name]; !ok {
+			return fmt.Errorf("boundary %q declares event handler %q, but nothing starts it", manifest.Boundary, name)
+		}
+	}
+	return nil
 }
 
 func startEventHandlers(ctx context.Context, factories []eventHandlerFactory) ([]eventHandler, error) {
@@ -347,11 +372,11 @@ func startEventHandlers(ctx context.Context, factories []eventHandlerFactory) ([
 		handler, err := factory.create()
 		if err != nil {
 			stopEventHandlers(handlers)
-			return nil, fmt.Errorf("create %s event handler: %w", factory.name, err)
+			return nil, fmt.Errorf("create event handler %q: %w", factory.name, err)
 		}
 		if err := handler.StartSubscribing(ctx); err != nil {
 			stopEventHandlers(append(handlers, handler))
-			return nil, fmt.Errorf("start %s event handler: %w", factory.name, err)
+			return nil, fmt.Errorf("start event handler %q: %w", factory.name, err)
 		}
 		handlers = append(handlers, handler)
 	}

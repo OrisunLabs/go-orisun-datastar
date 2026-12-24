@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	boundarymodel "github.com/OrisunLabs/Orisun/boundary"
@@ -18,12 +19,24 @@ import (
 	natsgo "github.com/nats-io/nats.go"
 )
 
+// EmbeddedOrisun is the running event store. It holds boundaries; events are
+// saved and read through the BoundaryStore of one of them.
 type EmbeddedOrisun struct {
-	store        *embeddedpg.Store
-	client       OrisunBoundaryClient
-	indexManager orisunapi.BoundaryIndexManager
-	boundary     string
+	store *embeddedpg.Store
+
+	mu     sync.Mutex
+	opened map[string]struct{}
 }
+
+// BoundaryStore saves, reads and subscribes to the events of one boundary.
+type BoundaryStore struct {
+	client   OrisunBoundaryClient
+	boundary string
+	// owned holds the manifest's event types; nil leaves them unchecked.
+	owned map[string]struct{}
+}
+
+var _ Store = (*BoundaryStore)(nil)
 
 // OrisunBoundaryClient is the narrow embedded client shared by production and tests.
 type OrisunBoundaryClient interface {
@@ -34,12 +47,17 @@ type OrisunBoundaryClient interface {
 	SubscribeToEvents(context.Context, coreeventstore.SubscribeRequest, coreeventstore.EventHandler) error
 }
 
-func NewOrisunBoundaryStore(client OrisunBoundaryClient, boundary string) *EmbeddedOrisun {
-	return &EmbeddedOrisun{client: client, boundary: boundary}
+// NewOrisunBoundaryStore adapts a client whose boundary is already provisioned.
+// It has no manifest, so it accepts every event type: test fixtures use it, and
+// the application uses OpenBoundary.
+func NewOrisunBoundaryStore(client OrisunBoundaryClient, boundary string) *BoundaryStore {
+	return &BoundaryStore{client: client, boundary: boundary}
 }
 
+// Boundary is the name of the boundary this store belongs to.
+func (s *BoundaryStore) Boundary() string { return s.boundary }
+
 type EmbeddedConfig struct {
-	Boundary         string
 	PostgresHost     string
 	PostgresPort     string
 	PostgresUser     string
@@ -54,9 +72,6 @@ func StartEmbeddedOrisun(ctx context.Context, cfg EmbeddedConfig) (*EmbeddedOris
 	appConfig, err := config.LoadConfig()
 	if err != nil {
 		return nil, err
-	}
-	if cfg.Boundary == "" {
-		cfg.Boundary = "go_orisun_datastar"
 	}
 	if cfg.PostgresSSLMode == "" {
 		cfg.PostgresSSLMode = "disable"
@@ -88,30 +103,47 @@ func StartEmbeddedOrisun(ctx context.Context, cfg EmbeddedConfig) (*EmbeddedOris
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureApplicationBoundary(ctx, store, cfg.Boundary); err != nil {
-		store.Close(context.Background())
-		return nil, err
-	}
-
-	return &EmbeddedOrisun{
-		store:        store,
-		client:       store,
-		indexManager: store,
-		boundary:     cfg.Boundary,
-	}, nil
+	return &EmbeddedOrisun{store: store, opened: map[string]struct{}{}}, nil
 }
 
-func ensureApplicationBoundary(ctx context.Context, store *embeddedpg.Store, name string) error {
+// OpenBoundary creates the manifest's boundary when it is missing, waits until
+// it is usable and installs its indexes. A boundary opens once per process, so
+// two manifests cannot claim the same one.
+func (s *EmbeddedOrisun) OpenBoundary(ctx context.Context, manifest Manifest) (*BoundaryStore, error) {
+	if err := manifest.Validate(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, opened := s.opened[manifest.Boundary]; opened {
+		return nil, fmt.Errorf("event boundary %q is already open", manifest.Boundary)
+	}
+	if err := ensureBoundary(ctx, s.store, manifest); err != nil {
+		return nil, err
+	}
+	if err := ensureIndexes(ctx, s.store, manifest); err != nil {
+		return nil, err
+	}
+	owned := make(map[string]struct{}, len(manifest.EventTypes))
+	for _, eventType := range manifest.EventTypes {
+		owned[eventType] = struct{}{}
+	}
+	s.opened[manifest.Boundary] = struct{}{}
+	return &BoundaryStore{client: s.store, boundary: manifest.Boundary, owned: owned}, nil
+}
+
+func ensureBoundary(ctx context.Context, store *embeddedpg.Store, manifest Manifest) error {
+	name := manifest.Boundary
 	_, err := store.CreateBoundary(ctx, boundarymodel.Definition{
 		Name:        name,
-		Description: "Starter app events",
+		Description: manifest.Description,
 		Placement:   boundarymodel.Placement{Backend: "postgres", Namespace: "public"},
 	})
 	if err != nil {
 		// Creation can race another instance or find an existing definition.
 		// Verify the durable definition below before accepting either case.
 		if _, lookupErr := store.GetBoundary(ctx, name); lookupErr != nil {
-			return fmt.Errorf("create application boundary: %w", err)
+			return fmt.Errorf("create event boundary %q: %w", name, err)
 		}
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -121,23 +153,49 @@ func ensureApplicationBoundary(ctx context.Context, store *embeddedpg.Store, nam
 	for {
 		boundary, err := store.GetBoundary(waitCtx, name)
 		if err != nil {
-			return fmt.Errorf("get application boundary: %w", err)
+			return fmt.Errorf("get event boundary %q: %w", name, err)
 		}
 		if boundary.Placement.Backend != "postgres" || boundary.Placement.Namespace != "public" {
-			return fmt.Errorf("application boundary %q has unexpected placement: %+v", name, boundary.Placement)
+			return fmt.Errorf("event boundary %q has unexpected placement: %+v", name, boundary.Placement)
 		}
 		if boundary.Status == boundarymodel.StatusFailed {
-			return fmt.Errorf("application boundary %q provisioning failed: %s", name, boundary.LastError)
+			return fmt.Errorf("event boundary %q provisioning failed: %s", name, boundary.LastError)
 		}
 		if boundary.Status == boundarymodel.StatusActive && store.RequireBoundaryActive(name) == nil {
 			return nil
 		}
 		select {
 		case <-waitCtx.Done():
-			return fmt.Errorf("wait for application boundary %q: %w", name, waitCtx.Err())
+			return fmt.Errorf("wait for event boundary %q: %w", name, waitCtx.Err())
 		case <-ticker.C:
 		}
 	}
+}
+
+// requireOwned refuses an event type of another boundary. A read of one would
+// match nothing, which a command would take for "it never happened".
+func (s *BoundaryStore) requireOwned(eventType string) error {
+	if s.owned == nil {
+		return nil
+	}
+	if _, owned := s.owned[eventType]; !owned {
+		return fmt.Errorf("%w: boundary %q does not own event type %q", ErrForeignEvent, s.boundary, eventType)
+	}
+	return nil
+}
+
+func (s *BoundaryStore) requireOwnedCriteria(criteria []Criterion) error {
+	for _, criterion := range criteria {
+		for _, tag := range criterion.Tags {
+			if tag.Key != EventTypeField {
+				continue
+			}
+			if err := s.requireOwned(tag.Value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *EmbeddedOrisun) Close(ctx context.Context) {
@@ -156,9 +214,12 @@ func (s *EmbeddedOrisun) NATSConnection() *natsgo.Conn {
 	return s.store.NATSConnection()
 }
 
-func (s *EmbeddedOrisun) SaveEventsV2(ctx context.Context, events []DomainEvent, consistency []ConsistencyObservation) (WriteResult, error) {
+func (s *BoundaryStore) SaveEventsV2(ctx context.Context, events []DomainEvent, consistency []ConsistencyObservation) (WriteResult, error) {
 	toSave := make([]orisunapi.EventWithMapTags, 0, len(events))
 	for _, event := range events {
+		if err := s.requireOwned(event.EventType); err != nil {
+			return WriteResult{}, err
+		}
 		if err := validateEventScopePayload(event.Data); err != nil {
 			return WriteResult{}, fmt.Errorf("%w: %s event: %v", ErrInvalidEvent, event.EventType, err)
 		}
@@ -166,6 +227,9 @@ func (s *EmbeddedOrisun) SaveEventsV2(ctx context.Context, events []DomainEvent,
 	}
 	observations := make([]*orisunapi.ConsistencyObservation, 0, len(consistency))
 	for _, observation := range consistency {
+		if err := s.requireOwnedCriteria(observation.Query.Criteria); err != nil {
+			return WriteResult{}, err
+		}
 		observations = append(observations, &orisunapi.ConsistencyObservation{Query: toOrisunQuery(observation.Query), Position: toOrisunPosition(observation.Position)})
 	}
 	saved, err := s.client.SaveEventsV2(ctx, toSave, s.boundary, observations)
@@ -178,7 +242,10 @@ func (s *EmbeddedOrisun) SaveEventsV2(ctx context.Context, events []DomainEvent,
 	return WriteResult{Position: fromOrisunPosition(saved)}, nil
 }
 
-func (s *EmbeddedOrisun) GetEvents(ctx context.Context, from Position, count int, direction Direction, query Query) ([]ResolvedEvent, error) {
+func (s *BoundaryStore) GetEvents(ctx context.Context, from Position, count int, direction Direction, query Query) ([]ResolvedEvent, error) {
+	if err := s.requireOwnedCriteria(query.Criteria); err != nil {
+		return nil, err
+	}
 	if count <= 0 {
 		count = 100
 	}
@@ -207,7 +274,10 @@ func (s *EmbeddedOrisun) GetEvents(ctx context.Context, from Position, count int
 	return resolved, nil
 }
 
-func (s *EmbeddedOrisun) GetLatestByCriteria(ctx context.Context, criteria []Criterion) (LatestByCriteriaResult, error) {
+func (s *BoundaryStore) GetLatestByCriteria(ctx context.Context, criteria []Criterion) (LatestByCriteriaResult, error) {
+	if err := s.requireOwnedCriteria(criteria); err != nil {
+		return LatestByCriteriaResult{}, err
+	}
 	batch, err := s.client.GetLatestByCriteria(ctx, orisunapi.LatestByCriteriaQuery{
 		Boundary: s.boundary,
 		Criteria: toOrisunReadCriteria(criteria),
@@ -236,7 +306,10 @@ func (s *EmbeddedOrisun) GetLatestByCriteria(ctx context.Context, criteria []Cri
 	return result, nil
 }
 
-func (s *EmbeddedOrisun) SubscribeToEvents(ctx context.Context, subscriberName string, after Position, query Query, handle func(context.Context, ResolvedEvent) error) error {
+func (s *BoundaryStore) SubscribeToEvents(ctx context.Context, subscriberName string, after Position, query Query, handle func(context.Context, ResolvedEvent) error) error {
+	if err := s.requireOwnedCriteria(query.Criteria); err != nil {
+		return err
+	}
 	return s.client.SubscribeToEvents(ctx, coreeventstore.SubscribeRequest{
 		Boundary:       s.boundary,
 		SubscriberName: subscriberName,
@@ -488,7 +561,7 @@ func toOrisunQueryKey(key string) string {
 }
 
 // GetWriteContext reads the store-owned observations for a boundary-scoped write.
-func (s *EmbeddedOrisun) GetWriteContext(ctx context.Context, writeID string) (WriteContext, error) {
+func (s *BoundaryStore) GetWriteContext(ctx context.Context, writeID string) (WriteContext, error) {
 	stored, err := s.client.GetWriteContext(ctx, &orisunapi.GetWriteContextRequest{Boundary: s.boundary, WriteId: writeID})
 	if err != nil {
 		return WriteContext{}, err

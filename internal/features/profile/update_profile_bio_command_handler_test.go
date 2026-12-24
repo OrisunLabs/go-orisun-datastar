@@ -95,7 +95,7 @@ func TestBioUpdateRejectsConcurrentChange(t *testing.T) {
 	}
 }
 
-func profileFixture(t *testing.T) (*eventstore.EmbeddedOrisun, string, *profileTestKeys) {
+func profileFixture(t *testing.T) (*eventstore.BoundaryStore, string, *profileTestKeys) {
 	t.Helper()
 	key, err := protectedpii.GenerateSubjectDataKey()
 	if err != nil {
@@ -114,7 +114,7 @@ func profileFixture(t *testing.T) (*eventstore.EmbeddedOrisun, string, *profileT
 	}
 	return eventstoretest.New(t, root), id, keys
 }
-func profileFacts(t *testing.T, store *eventstore.EmbeddedOrisun) []eventstore.ResolvedEvent {
+func profileFacts(t *testing.T, store *eventstore.BoundaryStore) []eventstore.ResolvedEvent {
 	t.Helper()
 	query := eventstore.Query{}
 	for _, kind := range []string{ProfileBioUpdated, ProfileImageUploaded, ProfileHeaderImageUploaded} {
