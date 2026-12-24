@@ -3,10 +3,7 @@ package views
 templ OpsDashboard(snapshot OpsDashboardSnapshot) {
 	@Base("Ops") {
 		<main class="page">
-			<section class="page-header">
-				<h1 class="page-title">Ops</h1>
-				<p class="page-subtitle">Event handler status and projection checkpoint health.</p>
-			</section>
+			@PageHeader(PageHeading{Title: "Ops", Subtitle: "Event handler status and projection checkpoint health."})
 			<div data-init={ longRunningGetSSE("/ops/stream") }></div>
 			@OpsMetrics(snapshot)
 		</main>
@@ -16,10 +13,7 @@ templ OpsDashboard(snapshot OpsDashboardSnapshot) {
 templ OpsMetrics(snapshot OpsDashboardSnapshot) {
 	<section id="ops-metrics">
 		if len(snapshot.Handlers) == 0 {
-			<div class="empty">
-				<h2>No event handlers seen yet</h2>
-				<p>Start the app and handler metrics will appear here.</p>
-			</div>
+			@EmptyState("No event handlers seen yet", "Start the app and handler metrics will appear here.")
 		} else {
 			<div class="overflow-x-auto">
 				<table class="table table-zebra">
@@ -45,9 +39,9 @@ templ OpsMetrics(snapshot OpsDashboardSnapshot) {
 								</td>
 								<td>
 									if handler.Running {
-										<span class="badge badge-success">Running</span>
+										@StatusBadge(ToneSuccess, "Running")
 									} else {
-										<span class="badge badge-outline">Stopped</span>
+										@StatusBadge(ToneNeutral, "Stopped")
 									}
 								</td>
 								<td>

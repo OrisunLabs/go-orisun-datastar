@@ -24,6 +24,7 @@ it. Port the pattern, not the application's domain (ledger, parties, banking).
 | One migrated, isolated schema per PostgreSQL test | `internal/postgres/postgrestest` |
 | "Just saved" reads: the next page shows what was just saved | `internal/httpui/justsaved` |
 | Streams open only while the page is visible, and end with their element, guarded | `internal/views/datastar_helpers.go`, `docs/sse-lifecycle.md` |
+| UI kit for the markup pages share, guarded | `internal/views/kit.templ` |
 | Pool size from `POSTGRES_MAX_CONNS` | `internal/postgres/postgres.go` |
 
 ### Batched event handling
@@ -91,13 +92,21 @@ A command returns once its events are stored; read models follow a moment later.
 Neither is needed when the current page has a live stream, as todos do. When the
 wait runs out, the redirect happens anyway, because the save has succeeded.
 
+### UI kit
+
+`kit.templ` owns the markup that several pages share: `PageHeader`, `FormPanel`,
+`FormField`, `FormError`, `EmptyState`, `StatusBadge`, `Working` and
+`SseIndicator`. `kit_test.go` fails when a page writes that markup itself. Add a
+component when a second page needs it, together with its rule in that test.
+Status colors go by meaning (`ToneSuccess`, `ToneOpen`, `ToneNeutral`).
+
 ## To adopt
 
 Ordered so that each step makes the next one smaller.
 
 | # | Pattern | Starter today | Notes |
 | --- | --- | --- | --- |
-| 1 | UI component kit: page header, register, filters, keyset pagination, dialogs, forms, detail and timeline, status badges | One `components.templ` | Add guards so pages compose the kit |
+| 1 | Rest of the UI kit: dialogs, filters, registers with keyset pagination, detail and timeline | No page needs them yet | Add each with the first page that uses it |
 | 2 | Orisun 0.16: events have no envelope ID; identity is `<eventType>Id` in the data | Orisun 0.14 with `EventID` | Breaking for contracts and stored events |
 | 3 | Several event boundaries: `BoundaryStore`, per-boundary manifest of events, indexes and handlers, checkpoints keyed by boundary | One boundary | Needs 2 settled first |
 | 4 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |

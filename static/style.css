@@ -6681,9 +6681,6 @@
   .gap-1 {
     gap: calc(var(--spacing) * 1);
   }
-  .gap-2 {
-    gap: calc(var(--spacing) * 2);
-  }
   .gap-3 {
     gap: calc(var(--spacing) * 3);
   }
@@ -9899,16 +9896,17 @@ a {
   }
   font-size: 0.82rem;
 }
-.todo-status {
+.status-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 4.2rem;
   min-height: 1.85rem;
+  padding-inline: 0.7rem;
   border-radius: 999px;
-  background: var(--color-accent);
+  background: var(--color-base-content);
   @supports (color: color-mix(in lab, red, red)) {
-    background: color-mix(in oklab, var(--color-accent) 17%, transparent);
+    background: color-mix(in oklab, var(--color-base-content) 9%, transparent);
   }
   color: var(--color-base-content);
   @supports (color: color-mix(in lab, red, red)) {
@@ -9917,7 +9915,13 @@ a {
   font-size: 0.78rem;
   font-weight: 780;
 }
-.todo-status.done {
+.status-badge[data-tone="open"] {
+  background: var(--color-accent);
+  @supports (color: color-mix(in lab, red, red)) {
+    background: color-mix(in oklab, var(--color-accent) 17%, transparent);
+  }
+}
+.status-badge[data-tone="success"] {
   background: var(--color-success);
   @supports (color: color-mix(in lab, red, red)) {
     background: color-mix(in oklab, var(--color-success) 18%, transparent);
@@ -10124,7 +10128,7 @@ a {
   .todo-row {
     grid-template-columns: 2.35rem minmax(0, 1fr);
   }
-  .todo-status {
+  .todo-row > .status-badge {
     grid-column: 1 / 2;
     min-width: 0;
   }

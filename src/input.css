@@ -792,20 +792,25 @@ a {
     font-size: 0.82rem;
 }
 
-.todo-status {
+.status-badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-width: 4.2rem;
     min-height: 1.85rem;
+    padding-inline: 0.7rem;
     border-radius: 999px;
-    background: color-mix(in oklab, var(--color-accent) 17%, transparent);
+    background: color-mix(in oklab, var(--color-base-content) 9%, transparent);
     color: color-mix(in oklab, var(--color-base-content) 78%, transparent);
     font-size: 0.78rem;
     font-weight: 780;
 }
 
-.todo-status.done {
+.status-badge[data-tone="open"] {
+    background: color-mix(in oklab, var(--color-accent) 17%, transparent);
+}
+
+.status-badge[data-tone="success"] {
     background: color-mix(in oklab, var(--color-success) 18%, transparent);
     color: color-mix(in oklab, var(--color-success) 62%, var(--color-base-content));
 }
@@ -1007,7 +1012,7 @@ a {
         grid-template-columns: 2.35rem minmax(0, 1fr);
     }
 
-    .todo-status {
+    .todo-row > .status-badge {
         grid-column: 1 / 2;
         min-width: 0;
     }

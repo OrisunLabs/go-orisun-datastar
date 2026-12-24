@@ -1,0 +1,88 @@
+package views
+
+import "fmt"
+
+// The kit holds the markup that pages share. Pages compose these components;
+// kit_test.go stops them from writing the same markup again.
+templ PageHeader(heading PageHeading) {
+	<header class="page-header">
+		if heading.Eyebrow != "" {
+			<p class="eyebrow">{ heading.Eyebrow }</p>
+		}
+		<h1 class="page-title">{ heading.Title }</h1>
+		if heading.Subtitle != "" {
+			<p class="page-subtitle">{ heading.Subtitle }</p>
+		}
+	</header>
+}
+
+// FormPanel holds the form's fields and its submit button as children. Method
+// is always set, so a form sent before Datastar loads never puts its values in
+// the address.
+templ FormPanel(form Form) {
+	<form
+		class="stack-form panel"
+		method="post"
+		action={ templ.SafeURL(form.Action) }
+		if form.Upload {
+			enctype="multipart/form-data"
+		} else {
+			data-on:submit={ postFormSSE(form.Action) }
+		}
+	>
+		<h2 class="text-lg font-bold">{ form.Title }</h2>
+		@FormError(form.Error)
+		{ children... }
+	</form>
+}
+
+// FormError says why the server refused the whole form.
+templ FormError(message string) {
+	if message != "" {
+		<div class="alert alert-error alert-soft" role="alert">{ message }</div>
+	}
+}
+
+templ FormField(field Field, message string) {
+	<label class="form-field">
+		<span class="font-semibold">{ field.Label }</span>
+		switch field.Type {
+			case "textarea":
+				<textarea class={ "textarea min-h-32 w-full", templ.KV("textarea-error", message != "") } { controlAttributes(field, message)... }>{ field.Value }</textarea>
+			case "file":
+				<input class={ "file-input w-full", templ.KV("file-input-error", message != "") } type="file" accept={ field.Accept } { controlAttributes(field, message)... }/>
+			default:
+				<input class={ "input w-full", templ.KV("input-error", message != "") } type={ field.Type } value={ field.Value } { controlAttributes(field, message)... }/>
+		}
+		if message != "" {
+			<small id={ fieldErrorID(field) } class="text-error" role="alert">{ message }</small>
+		}
+	</label>
+}
+
+// EmptyState stands in for a list or table with nothing in it.
+templ EmptyState(title string, text string) {
+	<div class="empty">
+		<h2>{ title }</h2>
+		<p>{ text }</p>
+	</div>
+}
+
+templ StatusBadge(tone StatusTone, label string) {
+	<span class="status-badge" data-tone={ string(tone) }>{ label }</span>
+}
+
+// Working says, in its children, what the server is still doing.
+templ Working() {
+	<div class="flex items-center gap-3">
+		<span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+		<p>
+			{ children... }
+		</p>
+	</div>
+}
+
+// SseIndicator spins while the request named by signalName is running.
+templ SseIndicator(signalName string) {
+	<span class="loading loading-spinner loading-sm" data-class={ fmt.Sprintf("{'opacity-100': $%s, 'opacity-0': !$%s}", signalName, signalName) }></span>
+}

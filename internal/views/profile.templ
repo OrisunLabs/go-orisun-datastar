@@ -56,33 +56,24 @@ templ ProfileEdit(user User, errors map[string]string) {
 templ ProfileEditPanel(user User, errors map[string]string) {
 	<main id="profile-edit-page" class="page app-page">
 		@AppNav(user, "profile")
-		<section class="page-header">
-			<p class="eyebrow">Profile studio</p>
-			<h1 class="page-title">Edit profile</h1>
-			<p class="page-subtitle">Update profile details through commands that publish profile events.</p>
-		</section>
+		@PageHeader(PageHeading{
+			Eyebrow:  "Profile studio",
+			Title:    "Edit profile",
+			Subtitle: "Update profile details through commands that publish profile events.",
+		})
 		<section class="settings-grid">
-			<form class="stack-form panel" method="post" action="/profile/bio" data-on:submit={ postFormSSE("/profile/bio") }>
-				<h2 class="text-lg font-bold">Bio</h2>
-				if errors != nil && errors["bio"] != "" {
-					<div class="alert alert-error alert-soft">{ errors["bio"] }</div>
-				}
-				<label class="grid gap-2">
-					<span class="font-semibold">Bio</span>
-					<textarea class="textarea min-h-32 w-full" name="bio" maxlength="280">{ user.Bio }</textarea>
-				</label>
+			@FormPanel(Form{Title: "Bio", Action: "/profile/bio"}) {
+				@FormField(Field{Name: "bio", Type: "textarea", Label: "Bio", Value: user.Bio, MaxLength: 280, Optional: true}, errors["bio"])
 				<button class="btn btn-primary">Save bio</button>
-			</form>
-			<form class="stack-form panel" method="post" enctype="multipart/form-data" action="/profile/avatar">
-				<h2 class="text-lg font-bold">Avatar</h2>
-				<input class="file-input w-full" type="file" name="file" accept="image/*"/>
+			}
+			@FormPanel(Form{Title: "Avatar", Action: "/profile/avatar", Upload: true}) {
+				@FormField(Field{Name: "file", Type: "file", Label: "Image", Accept: "image/*"}, "")
 				<button class="btn btn-neutral">Upload avatar</button>
-			</form>
-			<form class="stack-form panel" method="post" enctype="multipart/form-data" action="/profile/header-image">
-				<h2 class="text-lg font-bold">Header image</h2>
-				<input class="file-input w-full" type="file" name="file" accept="image/*"/>
+			}
+			@FormPanel(Form{Title: "Header image", Action: "/profile/header-image", Upload: true}) {
+				@FormField(Field{Name: "file", Type: "file", Label: "Image", Accept: "image/*"}, "")
 				<button class="btn btn-neutral">Upload header</button>
-			</form>
+			}
 		</section>
 	</main>
 }
@@ -91,32 +82,21 @@ templ Settings(user User) {
 	@Base("Settings") {
 		<main class="page app-page">
 			@AppNav(user, "settings")
-			<section class="page-header">
-				<p class="eyebrow">Account controls</p>
-				<h1 class="page-title">Settings</h1>
-				<p class="page-subtitle">Account commands append events and update projections asynchronously.</p>
-			</section>
+			@PageHeader(PageHeading{
+				Eyebrow:  "Account controls",
+				Title:    "Settings",
+				Subtitle: "Account commands append events and update projections asynchronously.",
+			})
 			<section class="settings-grid">
-				<form class="stack-form panel" data-on:submit={ postFormSSE("/user/name") }>
-					<h2 class="text-lg font-bold">Display name</h2>
-					<label class="grid gap-2">
-						<span class="font-semibold">Name</span>
-						<input class="input w-full" name="name" value={ user.Name } required/>
-					</label>
+				@FormPanel(Form{Title: "Display name", Action: "/user/name"}) {
+					@FormField(Field{Name: "name", Type: "text", Label: "Name", Value: user.Name}, "")
 					<button class="btn btn-primary">Save name</button>
-				</form>
-				<form class="stack-form panel" data-on:submit={ postFormSSE("/settings/change-password") }>
-					<h2 class="text-lg font-bold">Password</h2>
-					<label class="grid gap-2">
-						<span class="font-semibold">Current password</span>
-						<input class="input w-full" name="currentPassword" type="password" required/>
-					</label>
-					<label class="grid gap-2">
-						<span class="font-semibold">New password</span>
-						<input class="input w-full" name="newPassword" type="password" required/>
-					</label>
+				}
+				@FormPanel(Form{Title: "Password", Action: "/settings/change-password"}) {
+					@FormField(Field{Name: "currentPassword", Type: "password", Label: "Current password"}, "")
+					@FormField(Field{Name: "newPassword", Type: "password", Label: "New password"}, "")
 					<button class="btn btn-neutral">Change password</button>
-				</form>
+				}
 			</section>
 		</main>
 	}

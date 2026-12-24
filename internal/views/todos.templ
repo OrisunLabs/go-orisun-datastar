@@ -6,11 +6,11 @@ templ TodosPage(user User, todos []Todo) {
 		<main class="page app-page">
 			@AppNav(user, "todos")
 			<section class="dashboard-hero">
-				<div class="page-header">
-					<p class="eyebrow">Command center</p>
-					<h1 class="page-title">Todos</h1>
-					<p class="page-subtitle">A compact event-sourced workflow powered by Orisun projections and Datastar fragments.</p>
-				</div>
+				@PageHeader(PageHeading{
+					Eyebrow:  "Command center",
+					Title:    "Todos",
+					Subtitle: "A compact event-sourced workflow powered by Orisun projections and Datastar fragments.",
+				})
 				<div class="hero-snapshot" aria-label="Todo snapshot">
 					<div>
 						<span class="snapshot-label">Completion</span>
@@ -24,7 +24,7 @@ templ TodosPage(user User, todos []Todo) {
 			</section>
 			<form class="todo-form" data-on:submit={ postFormSSE("/todos") } data-indicator="creatingTodo">
 				<span class="composer-mark" aria-hidden="true"></span>
-				<input class="input w-full" id="todo-title" name="title" data-bind:new-todo-title maxlength="160" required placeholder="Add a todo"/>
+				<input class="input w-full" id="todo-title" name="title" data-bind:new-todo-title maxlength="160" required placeholder="Add a todo" aria-label="New todo"/>
 				<button class="btn btn-primary" type="submit">Add</button>
 				@SseIndicator("creatingTodo")
 			</form>
@@ -86,10 +86,7 @@ templ TodoWorkspace(todos []Todo) {
 
 templ TodoList(todos []Todo) {
 	if len(todos) == 0 {
-		<div class="empty">
-			<h2>No todos yet</h2>
-			<p>Add the first item and the read model will update over SSE.</p>
-		</div>
+		@EmptyState("No todos yet", "Add the first item and the read model will update over SSE.")
 	} else {
 		<div class="todo-list">
 			for _, todo := range todos {
@@ -106,23 +103,20 @@ templ TodoRow(todo Todo) {
 	}
 	<article class={ class }>
 		<form data-on:submit={ todoToggleSSE(todo) }>
-			<button class={ "todo-check", templ.KV("checked", todo.Completed) } aria-label="toggle todo completion">
-			</button>
+			<button class={ "todo-check", templ.KV("checked", todo.Completed) } aria-label="toggle todo completion"></button>
 		</form>
 		<form class="todo-title" data-on:submit={ todoRenameSSE(todo) }>
-<input type="hidden" name="expectedTitle" value={ todo.Title }/>
-			<input class="todo-title-input input input-ghost w-full" name="title" value={ todo.Title } maxlength="160" required/>
+			<input type="hidden" name="expectedTitle" value={ todo.Title }/>
+			<input class="todo-title-input input input-ghost w-full" name="title" value={ todo.Title } maxlength="160" required aria-label="Todo title"/>
 			if todoTimeLabel(todo) != "" {
 				<span class="todo-meta">{ todoTimeLabel(todo) }</span>
 			}
 		</form>
-		<span class={ "todo-status", templ.KV("done", todo.Completed) }>
-			if todo.Completed {
-				Done
-			} else {
-				Active
-			}
-		</span>
+		if todo.Completed {
+			@StatusBadge(ToneSuccess, "Done")
+		} else {
+			@StatusBadge(ToneOpen, "Active")
+		}
 		<form data-on:submit={ todoDeleteSSE(todo) }>
 			<button class="btn btn-ghost btn-sm todo-delete" aria-label="Delete todo">Delete</button>
 		</form>
