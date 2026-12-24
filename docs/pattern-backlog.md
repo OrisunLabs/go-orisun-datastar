@@ -23,6 +23,7 @@ it. Port the pattern, not the application's domain (ledger, parties, banking).
 | NATS subjects validated on publish and subscribe | `internal/natsbus` |
 | One migrated, isolated schema per PostgreSQL test | `internal/postgres/postgrestest` |
 | "Just saved" reads: the next page shows what was just saved | `internal/httpui/justsaved` |
+| Streams open only while the page is visible, and end with their element, guarded | `internal/views/datastar_helpers.go`, `docs/sse-lifecycle.md` |
 | Pool size from `POSTGRES_MAX_CONNS` | `internal/postgres/postgres.go` |
 
 ### Batched event handling
@@ -96,14 +97,13 @@ Ordered so that each step makes the next one smaller.
 
 | # | Pattern | Starter today | Notes |
 | --- | --- | --- | --- |
-| 1 | Streams open only while the page is visible, and end when their element is replaced | Streams open on load | Browsers allow six HTTP/1.1 connections per host |
-| 2 | UI component kit: page header, register, filters, keyset pagination, dialogs, forms, detail and timeline, status badges | One `components.templ` | Add guards so pages compose the kit |
-| 3 | Orisun 0.16: events have no envelope ID; identity is `<eventType>Id` in the data | Orisun 0.14 with `EventID` | Breaking for contracts and stored events |
-| 4 | Several event boundaries: `BoundaryStore`, per-boundary manifest of events, indexes and handlers, checkpoints keyed by boundary | One boundary | Needs 3 settled first |
-| 5 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |
-| 6 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
-| 7 | Generated `*_templ.go` files left out of git | Committed | Every task must then generate first |
-| 8 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
+| 1 | UI component kit: page header, register, filters, keyset pagination, dialogs, forms, detail and timeline, status badges | One `components.templ` | Add guards so pages compose the kit |
+| 2 | Orisun 0.16: events have no envelope ID; identity is `<eventType>Id` in the data | Orisun 0.14 with `EventID` | Breaking for contracts and stored events |
+| 3 | Several event boundaries: `BoundaryStore`, per-boundary manifest of events, indexes and handlers, checkpoints keyed by boundary | One boundary | Needs 2 settled first |
+| 4 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |
+| 5 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
+| 6 | Generated `*_templ.go` files left out of git | Committed | Every task must then generate first |
+| 7 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
 
 ## Needs a decision
 
