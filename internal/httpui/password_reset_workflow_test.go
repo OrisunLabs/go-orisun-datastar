@@ -3,6 +3,7 @@ package httpui
 import (
 	"bufio"
 	"context"
+	"errors"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/viewstore"
 	"io"
@@ -31,12 +32,16 @@ func (r resetHTTPIdentity) PasswordResetByToken(context.Context, string) (auth.P
 type resetReadiness struct {
 	ready    atomic.Bool
 	reads    atomic.Int64
+	failures atomic.Int64
 	position atomic.Pointer[eventstore.Position]
 }
 
 func (s *resetReadiness) PasswordResetReady(_ context.Context, _ string, p eventstore.Position) (bool, error) {
 	s.reads.Add(1)
 	s.position.Store(&p)
+	if s.failures.Add(-1) >= 0 {
+		return false, errors.New("database is away")
+	}
 	return s.ready.Load(), nil
 }
 
@@ -143,6 +148,7 @@ func TestHTTPPasswordResetAppliesIndependentPasswordFact(t *testing.T) {
 	readStreamUntil(t, reader, "updating your password")
 	waiting.Body.Close()
 	// Reconnect while still processing, then let the ticker catch projected readiness.
+	readiness.failures.Store(2)
 	waiting, err = server.Client().Get(server.URL + path + "/stream")
 	if err != nil {
 		t.Fatal(err)

@@ -97,7 +97,28 @@ templ Settings(user User) {
 					@FormField(Field{Name: "newPassword", Type: "password", Label: "New password"}, "")
 					<button class="btn btn-neutral">Change password</button>
 				}
+				<section class="panel grid content-start gap-4">
+					<h2 class="text-lg font-bold">Delete account</h2>
+					<p class="text-base-content/70">Permanently delete your account and its data.</p>
+					<button class="btn btn-error btn-outline" type="button" aria-haspopup="dialog" data-on:click={ showDialog("delete-account") }>Delete account</button>
+				</section>
 			</section>
+			@Dialog("delete-account", "Delete your account?") {
+				<p>This signs you out at once and deletes your account and its data. It cannot be undone.</p>
+				@DeleteAccountForm("")
+			}
 		</main>
 	}
+}
+
+// DeleteAccountForm asks for the password again. A refusal replaces the form
+// inside the open dialog.
+templ DeleteAccountForm(message string) {
+	<form id="delete-account-form" class="grid gap-4" method="post" action="/settings/delete-account" data-on:submit={ postFormSSE("/settings/delete-account") }>
+		@FormField(Field{Name: "password", Type: "password", Label: "Your password"}, message)
+		<div class="modal-action">
+			<button class="btn" type="button" data-on:click={ closeDialog("delete-account") }>Cancel</button>
+			<button class="btn btn-error">Delete account</button>
+		</div>
+	</form>
 }

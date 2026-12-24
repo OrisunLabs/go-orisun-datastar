@@ -11,7 +11,6 @@ import (
 	"github.com/starfederation/datastar-go/datastar"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
-	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/profile"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/views"
@@ -49,7 +48,7 @@ func (s Server) registrationProcessingPage(w http.ResponseWriter, r *http.Reques
 	id := chi.URLParam(r, "registrationID")
 	state, _, err := s.registrationProgressState(r.Context(), id)
 	if err != nil {
-		if errors.Is(err, eventstore.ErrNotFound) || errors.Is(err, eventstore.ErrInvalidEvent) {
+		if progressUnavailable(err) {
 			http.Error(w, "Registration is unavailable.", http.StatusNotFound)
 		} else {
 			http.Error(w, "Could not check registration progress. Please refresh.", http.StatusServiceUnavailable)
@@ -73,22 +72,17 @@ func (s Server) registrationProcessingPage(w http.ResponseWriter, r *http.Reques
 }
 func (s Server) registrationProgressStream(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "registrationID")
-	_, userID, err := s.registrationProgressState(r.Context(), id)
-	if err != nil {
-		writeSSE(w, r, func(sse *datastar.ServerSentEventGenerator) error {
-			return alert(sse, "Registration is unavailable. Please refresh.")
-		})
-		return
-	}
 	key := viewstore.RegistrationProgressKey(registrationViewSessionID(w, r), id)
 	sse := newSSE(w, r)
-	err = streamViewStoreFatMorph[registrationProgressState](r.Context(), sse, viewStoreFatMorphConfig[registrationProgressState]{
+	var userID string
+	err := streamViewStoreFatMorph[registrationProgressState](r.Context(), sse, viewStoreFatMorphConfig[registrationProgressState]{
 		Key: key, Store: s.ViewStore,
 		Refresh: func(ctx context.Context) error {
-			state, _, err := s.registrationProgressState(ctx, id)
+			state, registeredID, err := s.registrationProgressState(ctx, id)
 			if err != nil {
 				return err
 			}
+			userID = registeredID
 			return viewstore.PutState(ctx, s.ViewStore, key, state)
 		},
 		Subscribe: func(ctx context.Context, notify func()) (closeableSubscription, error) {
@@ -122,7 +116,11 @@ func (s Server) registrationProgressStream(w http.ResponseWriter, r *http.Reques
 		},
 	})
 	if err != nil && !errors.Is(err, errRegistrationStreamFinished) {
-		_ = alert(sse, "Could not check registration progress. Please refresh.")
+		message := "Could not check registration progress. Please refresh."
+		if progressUnavailable(err) {
+			message = "Registration is unavailable."
+		}
+		_ = alert(sse, message)
 	}
 }
 

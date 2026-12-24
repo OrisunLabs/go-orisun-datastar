@@ -152,7 +152,7 @@ canvas {
     max-width: 100%;
 }
 
-a {
+a:not(.btn) {
     color: inherit;
     text-decoration: none;
 }
@@ -399,7 +399,7 @@ a {
     color: color-mix(in oklab, var(--color-base-content) 68%, transparent);
 }
 
-.auth-links a,
+.auth-links a:not(.btn),
 .linkish {
     color: var(--color-secondary);
     font-weight: 750;
@@ -949,27 +949,26 @@ a {
 
     .app-nav {
         position: static;
-        align-items: flex-start;
+        flex-wrap: wrap;
+        justify-content: space-between;
         gap: 0.75rem;
         margin-bottom: 1rem;
         padding: 0.65rem;
     }
 
-    .navbar-start,
-    .navbar-end {
-        width: 100%;
+    .navbar-start {
+        flex: 1;
+        width: auto;
+        min-width: 0;
     }
 
+    /* Logout sits beside the brand; the tabs take the row below. */
     .nav-actions {
-        display: grid;
-        grid-template-columns: 1fr auto auto;
-        width: 100%;
-        justify-content: space-between;
+        display: contents;
     }
 
     .nav-tabs {
         order: 3;
-        grid-column: 1 / -1;
         width: 100%;
     }
 
@@ -1009,19 +1008,15 @@ a {
     }
 
     .todo-row {
-        grid-template-columns: 2.35rem minmax(0, 1fr);
+        grid-template-columns: 2.35rem minmax(0, 1fr) auto;
+    }
+
+    .todo-row > .todo-title {
+        grid-column: 2 / -1;
     }
 
     .todo-row > .status-badge {
-        grid-column: 1 / 2;
-        min-width: 0;
-    }
-
-    .todo-row > form:last-child {
-        grid-column: 2 / 3;
-    }
-
-    .todo-row > form:last-child .btn {
-        width: 100%;
+        grid-column: 2;
+        justify-self: start;
     }
 }

@@ -48,7 +48,11 @@ func newSQLiteStore(t testing.TB, events ...eventstore.DomainEvent) *eventstore.
 	if err := runtime.InstallBoundary(ctx, definition); err != nil {
 		t.Fatal(err)
 	}
-	client, err := orisun.NewOrisunServer(ctx, runtime.SaveEvents, runtime.GetEvents, runtime.LockProvider, nil, logger)
+	reads, ok := runtime.GetEvents.(*sqlite.SqliteGetEvents)
+	if !ok {
+		t.Fatalf("unexpected SQLite reader %T", runtime.GetEvents)
+	}
+	client, err := orisun.NewOrisunServer(ctx, runtime.SaveEvents, uninterruptedReads{reads}, runtime.LockProvider, nil, logger)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,6 +64,19 @@ func newSQLiteStore(t testing.TB, events ...eventstore.DomainEvent) *eventstore.
 		}
 	}
 	return store
+}
+
+// uninterruptedReads finishes a read whose caller has left. Orisun's SQLite
+// backend (still in 0.16) runs COMMIT under the cancelled context, so the
+// connection returns to the pool inside its transaction and every later read on
+// it fails. PostgreSQL rolls back and is not affected.
+type uninterruptedReads struct{ *sqlite.SqliteGetEvents }
+
+func (r uninterruptedReads) GetLatestByCriteria(ctx context.Context, query orisun.LatestByCriteriaQuery) (orisun.LatestByCriteriaBatch, error) {
+	if err := ctx.Err(); err != nil {
+		return orisun.LatestByCriteriaBatch{}, err
+	}
+	return r.SqliteGetEvents.GetLatestByCriteria(context.WithoutCancel(ctx), query)
 }
 
 // This fixture never starts subscriptions, the only operation requiring a

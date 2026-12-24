@@ -186,7 +186,8 @@ func (s Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	actionSSE(w, r, func(sse *datastar.ServerSentEventGenerator) error {
 		if err != nil {
-			return alert(sse, err.Error())
+			// The page's flash message would be hidden behind the open dialog.
+			return sse.PatchElementTempl(views.DeleteAccountForm(err.Error()))
 		}
 		return sse.Redirect("/account-deletion/" + requestID + "/processing")
 	})

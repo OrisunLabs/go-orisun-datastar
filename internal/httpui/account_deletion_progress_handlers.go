@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
-	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/views"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/viewstore"
 	"github.com/go-chi/chi/v5"
@@ -33,7 +32,7 @@ func (s Server) accountDeletionProcessingPage(w http.ResponseWriter, r *http.Req
 	state, err := s.accountDeletionProgressState(r.Context(), id)
 	if err != nil {
 		code := http.StatusServiceUnavailable
-		if errors.Is(err, eventstore.ErrNotFound) || errors.Is(err, eventstore.ErrInvalidEvent) {
+		if progressUnavailable(err) {
 			code = http.StatusNotFound
 		}
 		http.Error(w, "Account deletion is unavailable. Please try again.", code)
@@ -48,12 +47,6 @@ func (s Server) accountDeletionProcessingPage(w http.ResponseWriter, r *http.Req
 }
 func (s Server) accountDeletionProgressStream(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "requestID")
-	if _, err := s.accountDeletionProgressState(r.Context(), id); err != nil {
-		writeSSE(w, r, func(sse *datastar.ServerSentEventGenerator) error {
-			return alert(sse, "Account deletion is unavailable. Please refresh.")
-		})
-		return
-	}
 	key := viewstore.AccountDeletionProgressKey(authProgressViewSessionID(w, r, "account_deletion_view", "/account-deletion"), id)
 	sse := newSSE(w, r)
 	err := streamViewStoreFatMorph[accountDeletionProgressState](r.Context(), sse, viewStoreFatMorphConfig[accountDeletionProgressState]{
@@ -80,6 +73,10 @@ func (s Server) accountDeletionProgressStream(w http.ResponseWriter, r *http.Req
 		},
 	})
 	if err != nil && !errors.Is(err, errAccountDeletionStreamFinished) {
-		_ = alert(sse, "Could not check account deletion progress. Please refresh.")
+		message := "Could not check account deletion progress. Please refresh."
+		if progressUnavailable(err) {
+			message = "Account deletion is unavailable."
+		}
+		_ = alert(sse, message)
 	}
 }

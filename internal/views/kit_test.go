@@ -38,6 +38,7 @@ func TestPagesComposeTheKit(t *testing.T) {
 		regexp.MustCompile(`class="empty\b`):                                         "EmptyState",
 		regexp.MustCompile(`class="[^"]*\b(?:status-)?badge\b`):                      "StatusBadge",
 		regexp.MustCompile(`class="[^"]*\bloading\b`):                                "Working or SseIndicator",
+		regexp.MustCompile(`<dialog\b`):                                              "Dialog",
 	}
 	templates, err := filepath.Glob("*.templ")
 	if err != nil {

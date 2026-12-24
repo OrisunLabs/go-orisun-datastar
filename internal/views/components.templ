@@ -43,17 +43,19 @@ templ AppNav(user User, active string) {
 				<a class={ "nav-tab", templ.KV("active", active == "profile") } href="/profile">Profile</a>
 				<a class={ "nav-tab", templ.KV("active", active == "settings") } href="/profile/settings">Settings</a>
 			</div>
-			<div class="avatar placeholder hidden sm:flex">
-				if user.Image != "" {
-					<div class="avatar w-9 rounded-full">
+			if user.Image != "" {
+				<div class="avatar hidden sm:flex">
+					<div class="w-9 rounded-full">
 						<img src={ user.Image } alt=""/>
 					</div>
-				} else {
+				</div>
+			} else {
+				<div class="avatar avatar-placeholder hidden sm:flex">
 					<div class="bg-neutral text-neutral-content w-9 rounded-full">
 						<span class="text-xs font-bold">{ userInitials(user) }</span>
 					</div>
-				}
-			</div>
+				</div>
+			}
 			<form method="post" action="/logout">
 				<button class="btn btn-outline btn-sm">Logout</button>
 			</form>

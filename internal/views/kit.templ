@@ -86,3 +86,15 @@ templ Working() {
 templ SseIndicator(signalName string) {
 	<span class="loading loading-spinner loading-sm" data-class={ fmt.Sprintf("{'opacity-100': $%s, 'opacity-0': !$%s}", signalName, signalName) }></span>
 }
+
+// Dialog asks for a decision on top of the page. Open it with showDialog(id).
+// Closing it clears what was typed. Show errors inside it: a modal dialog covers
+// the page's flash message.
+templ Dialog(id string, title string) {
+	<dialog id={ id } class="modal" aria-labelledby={ id + "-title" } data-on:close="el.querySelectorAll('form').forEach((form) => form.reset())">
+		<div class="modal-box grid gap-4">
+			<h2 id={ id + "-title" } class="text-lg font-bold">{ title }</h2>
+			{ children... }
+		</div>
+	</dialog>
+}

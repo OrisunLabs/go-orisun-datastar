@@ -1,6 +1,10 @@
 package views
 
-import "github.com/a-h/templ"
+import (
+	"fmt"
+
+	"github.com/a-h/templ"
+)
 
 // StatusTone says what a status means, so one color means one thing on every page.
 type StatusTone string
@@ -57,3 +61,11 @@ func controlAttributes(field Field, message string) templ.Attributes {
 }
 
 func fieldErrorID(field Field) string { return field.Name + "-error" }
+
+func showDialog(id string) string {
+	return fmt.Sprintf("document.getElementById('%s').showModal()", id)
+}
+
+func closeDialog(id string) string {
+	return fmt.Sprintf("document.getElementById('%s').close()", id)
+}
