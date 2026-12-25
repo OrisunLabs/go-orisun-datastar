@@ -14,9 +14,22 @@ type Decision struct {
 	At time.Time
 }
 
+// Status is how far a proposal got. The database derives it from the facts.
+type Status string
+
+const (
+	Waiting   Status = "waiting"
+	Approved  Status = "approved"
+	Rejected  Status = "rejected"
+	Completed Status = "completed"
+	Failed    Status = "failed"
+)
+
 // Item is one row of the read model: a proposal and what became of it.
 type Item struct {
-	ID         string
+	ID string
+	// Status is set on rows that were read, and ignored when saving.
+	Status     Status
 	Change     Change
 	Base       *Base
 	ProposedBy string

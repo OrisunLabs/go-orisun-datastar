@@ -23,8 +23,9 @@ type AnnouncementChange struct {
 	// Waiting is set until someone decides.
 	Waiting bool
 	// Outdated is set when the announcement changed after the proposal.
-	Outdated        bool
-	RejectionReason string
+	Outdated bool
+	Proposed string
+	Timeline []TimelineStep
 	// Current is what a revision would replace.
 	Current *Announcement
 }
@@ -34,6 +35,18 @@ type AnnouncementBoard struct {
 	Announcements []Announcement
 	Open          []AnnouncementChange
 	Closed        []AnnouncementChange
+}
+
+// AnnouncementChangeRegister is one page of all proposals.
+type AnnouncementChangeRegister struct {
+	Changes      []AnnouncementChange
+	Filters      []Filter
+	Filtered     bool
+	Newer, Older string
+}
+
+func announcementChangeDetails(change AnnouncementChange) []Detail {
+	return []Detail{{"Title", change.Title}, {"Text", change.Body}, {"Reason", change.Reason}}
 }
 
 func announcementAuthor(change AnnouncementChange) string {

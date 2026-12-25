@@ -46,6 +46,22 @@ type Field struct {
 	Optional  bool
 }
 
+// Filter is one choice in a FilterBar. Name is its query parameter.
+type Filter struct {
+	Name    string
+	Label   string
+	Value   string
+	Options []Option
+}
+
+type Option struct{ Value, Label string }
+
+// Detail is one labelled value of a record.
+type Detail struct{ Label, Value string }
+
+// TimelineStep is one thing that happened, or the one that has to happen next.
+type TimelineStep struct{ Title, At, Note string }
+
 // controlAttributes are shared by every kind of control. A refused field names
 // its message, so assistive technology reads the two together.
 func controlAttributes(field Field, message string) templ.Attributes {

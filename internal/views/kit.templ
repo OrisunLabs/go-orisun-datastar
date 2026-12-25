@@ -98,3 +98,80 @@ templ Dialog(id string, title string) {
 		</div>
 	</dialog>
 }
+
+// FilterBar narrows the register on its page. It is an ordinary GET form, so a
+// filtered page has an address to bookmark or share. Applying a filter goes back
+// to the first page. Filtered adds the way back to everything.
+templ FilterBar(action string, filtered bool) {
+	<form class="panel flex flex-wrap items-end gap-3" method="get" action={ templ.SafeURL(action) } role="search">
+		{ children... }
+		<button class="btn btn-outline" type="submit">Apply</button>
+		if filtered {
+			<a class="btn btn-ghost" href={ templ.SafeURL(action) }>Clear</a>
+		}
+	</form>
+}
+
+// FilterSelect offers a choice inside a FilterBar. An empty value matches all.
+templ FilterSelect(filter Filter) {
+	<label class="grid min-w-36 flex-1 gap-1">
+		<span class="text-sm font-semibold">{ filter.Label }</span>
+		<select class="select w-full" name={ filter.Name }>
+			for _, option := range filter.Options {
+				<option value={ option.Value } selected?={ option.Value == filter.Value }>{ option.Label }</option>
+			}
+		</select>
+	</label>
+}
+
+// Pager leads to the neighboring pages of a register. An empty address means
+// there is none.
+templ Pager(newer string, older string) {
+	if newer != "" || older != "" {
+		<nav class="flex justify-between gap-3" aria-label="Pages">
+			if newer != "" {
+				<a class="btn btn-outline btn-sm" rel="prev" href={ templ.SafeURL(newer) }>Newer</a>
+			}
+			if older != "" {
+				<a class="btn btn-outline btn-sm ml-auto" rel="next" href={ templ.SafeURL(older) }>Older</a>
+			}
+		</nav>
+	}
+}
+
+// DetailList shows the fields of one record. Fields without a value are left out.
+templ DetailList(details []Detail) {
+	<dl class="grid gap-3">
+		for _, detail := range details {
+			if detail.Value != "" {
+				<div>
+					<dt class="text-sm opacity-70">{ detail.Label }</dt>
+					<dd class="wrap-anywhere whitespace-pre-line">{ detail.Value }</dd>
+				</div>
+			}
+		}
+	</dl>
+}
+
+// Timeline tells what happened to one record, oldest first. A step without a
+// time has not happened yet.
+templ Timeline(label string, steps []TimelineStep) {
+	<ol class="grid gap-4 border-l-2 border-base-300 pl-4" aria-label={ label }>
+		for _, step := range steps {
+			<li
+				class={ templ.KV("opacity-70", step.At == "") }
+				if step.At == "" {
+					aria-current="step"
+				}
+			>
+				<p class="font-semibold">{ step.Title }</p>
+				if step.At != "" {
+					<p class="text-sm opacity-70">{ step.At }</p>
+				}
+				if step.Note != "" {
+					<p class="wrap-anywhere whitespace-pre-line">{ step.Note }</p>
+				}
+			</li>
+		}
+	</ol>
+}

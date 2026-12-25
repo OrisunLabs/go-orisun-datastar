@@ -130,7 +130,7 @@ of it. A proposal cannot be withdrawn; another member has to reject it.
 
 Guards in `registration_architecture_test.go` keep process symbols out of the
 record package and success out of the execution reaction. To remove the example,
-delete both packages, their pages, queries and migration 008, and their lines in
+delete both packages, their pages, queries, migrations 008 and 009, and their lines in
 the manifest, indexes, reset and `cmd/server/main.go`.
 
 ### Development reseed
@@ -196,19 +196,32 @@ wait runs out, the redirect happens anyway, because the save has succeeded.
 ### UI kit
 
 `kit.templ` owns the markup that several pages share: `PageHeader`, `FormPanel`,
-`FormField`, `FormError`, `EmptyState`, `StatusBadge`, `Working`, `Dialog` and
-`SseIndicator`. `kit_test.go` fails when a page writes that markup itself. Add a
+`FormField`, `FormError`, `EmptyState`, `StatusBadge`, `Working`, `Dialog`,
+`SseIndicator`, `FilterBar`, `FilterSelect`, `Pager`, `DetailList` and `Timeline`.
+`kit_test.go` fails when a page writes that markup itself. Add a
 component when a second page needs it, together with its rule in that test.
 Status colors go by meaning (`ToneSuccess`, `ToneOpen`, `ToneNeutral`).
 
-## To adopt
+### Registers
 
-Ordered so that each step makes the next one smaller.
+A register is a long list with filters and pages. `/announcements/changes` is the
+example. Filters and the page live in the address, so a view can be bookmarked,
+and it works without JavaScript.
+
+- `keyset.Load` pages by time and ID instead of row number. New rows never shift
+  a page, and deep pages cost the same as the first.
+- Write one query per direction, ordered by `(time, id)`, with `LIMIT @row_limit`.
+  Add an index of `(filter, time, id)` for each selective filter.
+- Put a status that is derived from several columns in a generated column, as
+  migration 009 does, so it can be indexed and cannot disagree with them.
+- Registers are not live: rows would move while someone reads. The page of one
+  record is, and so is a short list such as the announcements board.
+
+## To adopt
 
 | # | Pattern | Starter today | Notes |
 | --- | --- | --- | --- |
-| 1 | Rest of the UI kit: filters, registers with keyset pagination, detail and timeline | No page needs them yet | Add each with the first page that uses it |
-| 2 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
+| 1 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
 
 ## Needs a decision
 

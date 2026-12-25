@@ -51,7 +51,7 @@ func (q *Queries) AnnouncementChangeOccurrenceProcessed(ctx context.Context, arg
 }
 
 const getAnnouncementChange = `-- name: GetAnnouncementChange :one
-SELECT change_id, kind, announcement_id, base_revision_id, title, body, reason, proposed_by, proposed_at, approved_by, approved_at, rejected_by, rejected_at, rejection_reason, completed_at, failed_at, last_event_commit_position, last_event_prepare_position FROM announcement_change_items WHERE change_id = $1
+SELECT change_id, kind, announcement_id, base_revision_id, title, body, reason, proposed_by, proposed_at, approved_by, approved_at, rejected_by, rejected_at, rejection_reason, completed_at, failed_at, last_event_commit_position, last_event_prepare_position, status FROM announcement_change_items WHERE change_id = $1
 `
 
 func (q *Queries) GetAnnouncementChange(ctx context.Context, changeID string) (AnnouncementChangeItem, error) {
@@ -76,12 +76,145 @@ func (q *Queries) GetAnnouncementChange(ctx context.Context, changeID string) (A
 		&i.FailedAt,
 		&i.LastEventCommitPosition,
 		&i.LastEventPreparePosition,
+		&i.Status,
 	)
 	return i, err
 }
 
+const listAnnouncementChangesNewer = `-- name: ListAnnouncementChangesNewer :many
+SELECT change_id, kind, announcement_id, base_revision_id, title, body, reason, proposed_by, proposed_at, approved_by, approved_at, rejected_by, rejected_at, rejection_reason, completed_at, failed_at, last_event_commit_position, last_event_prepare_position, status FROM announcement_change_items
+WHERE ($1::text IS NULL OR status = $1)
+  AND ($2::text IS NULL OR kind = $2)
+  AND ($3::text IS NULL OR proposed_by = $3)
+  AND (proposed_at, change_id) > ($4::timestamptz, $5::text)
+ORDER BY proposed_at, change_id
+LIMIT $6
+`
+
+type ListAnnouncementChangesNewerParams struct {
+	Status     *string            `json:"status"`
+	Kind       *string            `json:"kind"`
+	ProposedBy *string            `json:"proposed_by"`
+	FromAt     pgtype.Timestamptz `json:"from_at"`
+	FromID     string             `json:"from_id"`
+	RowLimit   int32              `json:"row_limit"`
+}
+
+func (q *Queries) ListAnnouncementChangesNewer(ctx context.Context, arg ListAnnouncementChangesNewerParams) ([]AnnouncementChangeItem, error) {
+	rows, err := q.db.Query(ctx, listAnnouncementChangesNewer,
+		arg.Status,
+		arg.Kind,
+		arg.ProposedBy,
+		arg.FromAt,
+		arg.FromID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AnnouncementChangeItem
+	for rows.Next() {
+		var i AnnouncementChangeItem
+		if err := rows.Scan(
+			&i.ChangeID,
+			&i.Kind,
+			&i.AnnouncementID,
+			&i.BaseRevisionID,
+			&i.Title,
+			&i.Body,
+			&i.Reason,
+			&i.ProposedBy,
+			&i.ProposedAt,
+			&i.ApprovedBy,
+			&i.ApprovedAt,
+			&i.RejectedBy,
+			&i.RejectedAt,
+			&i.RejectionReason,
+			&i.CompletedAt,
+			&i.FailedAt,
+			&i.LastEventCommitPosition,
+			&i.LastEventPreparePosition,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAnnouncementChangesOlder = `-- name: ListAnnouncementChangesOlder :many
+SELECT change_id, kind, announcement_id, base_revision_id, title, body, reason, proposed_by, proposed_at, approved_by, approved_at, rejected_by, rejected_at, rejection_reason, completed_at, failed_at, last_event_commit_position, last_event_prepare_position, status FROM announcement_change_items
+WHERE ($1::text IS NULL OR status = $1)
+  AND ($2::text IS NULL OR kind = $2)
+  AND ($3::text IS NULL OR proposed_by = $3)
+  AND ($4::timestamptz IS NULL OR (proposed_at, change_id) < ($4, $5::text))
+ORDER BY proposed_at DESC, change_id DESC
+LIMIT $6
+`
+
+type ListAnnouncementChangesOlderParams struct {
+	Status     *string            `json:"status"`
+	Kind       *string            `json:"kind"`
+	ProposedBy *string            `json:"proposed_by"`
+	FromAt     pgtype.Timestamptz `json:"from_at"`
+	FromID     *string            `json:"from_id"`
+	RowLimit   int32              `json:"row_limit"`
+}
+
+func (q *Queries) ListAnnouncementChangesOlder(ctx context.Context, arg ListAnnouncementChangesOlderParams) ([]AnnouncementChangeItem, error) {
+	rows, err := q.db.Query(ctx, listAnnouncementChangesOlder,
+		arg.Status,
+		arg.Kind,
+		arg.ProposedBy,
+		arg.FromAt,
+		arg.FromID,
+		arg.RowLimit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AnnouncementChangeItem
+	for rows.Next() {
+		var i AnnouncementChangeItem
+		if err := rows.Scan(
+			&i.ChangeID,
+			&i.Kind,
+			&i.AnnouncementID,
+			&i.BaseRevisionID,
+			&i.Title,
+			&i.Body,
+			&i.Reason,
+			&i.ProposedBy,
+			&i.ProposedAt,
+			&i.ApprovedBy,
+			&i.ApprovedAt,
+			&i.RejectedBy,
+			&i.RejectedAt,
+			&i.RejectionReason,
+			&i.CompletedAt,
+			&i.FailedAt,
+			&i.LastEventCommitPosition,
+			&i.LastEventPreparePosition,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listClosedAnnouncementChanges = `-- name: ListClosedAnnouncementChanges :many
-SELECT change_id, kind, announcement_id, base_revision_id, title, body, reason, proposed_by, proposed_at, approved_by, approved_at, rejected_by, rejected_at, rejection_reason, completed_at, failed_at, last_event_commit_position, last_event_prepare_position FROM announcement_change_items
+SELECT change_id, kind, announcement_id, base_revision_id, title, body, reason, proposed_by, proposed_at, approved_by, approved_at, rejected_by, rejected_at, rejection_reason, completed_at, failed_at, last_event_commit_position, last_event_prepare_position, status FROM announcement_change_items
 WHERE rejected_at IS NOT NULL OR completed_at IS NOT NULL OR failed_at IS NOT NULL
 ORDER BY proposed_at DESC, change_id DESC
 LIMIT 10
@@ -115,6 +248,7 @@ func (q *Queries) ListClosedAnnouncementChanges(ctx context.Context) ([]Announce
 			&i.FailedAt,
 			&i.LastEventCommitPosition,
 			&i.LastEventPreparePosition,
+			&i.Status,
 		); err != nil {
 			return nil, err
 		}
@@ -127,7 +261,7 @@ func (q *Queries) ListClosedAnnouncementChanges(ctx context.Context) ([]Announce
 }
 
 const listOpenAnnouncementChanges = `-- name: ListOpenAnnouncementChanges :many
-SELECT change_id, kind, announcement_id, base_revision_id, title, body, reason, proposed_by, proposed_at, approved_by, approved_at, rejected_by, rejected_at, rejection_reason, completed_at, failed_at, last_event_commit_position, last_event_prepare_position FROM announcement_change_items
+SELECT change_id, kind, announcement_id, base_revision_id, title, body, reason, proposed_by, proposed_at, approved_by, approved_at, rejected_by, rejected_at, rejection_reason, completed_at, failed_at, last_event_commit_position, last_event_prepare_position, status FROM announcement_change_items
 WHERE rejected_at IS NULL AND completed_at IS NULL AND failed_at IS NULL
 ORDER BY proposed_at, change_id
 LIMIT 50
@@ -161,6 +295,7 @@ func (q *Queries) ListOpenAnnouncementChanges(ctx context.Context) ([]Announceme
 			&i.FailedAt,
 			&i.LastEventCommitPosition,
 			&i.LastEventPreparePosition,
+			&i.Status,
 		); err != nil {
 			return nil, err
 		}

@@ -42,3 +42,21 @@ WHERE (announcement_change_items.last_event_commit_position, announcement_change
 -- name: AddAnnouncementChangeEventPosition :exec
 INSERT INTO announcement_change_event_positions(row_key, commit_position, prepare_position, event_type)
 VALUES (@row_key, @commit_position, @prepare_position, @event_type);
+
+-- name: ListAnnouncementChangesOlder :many
+SELECT * FROM announcement_change_items
+WHERE (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
+  AND (sqlc.narg(kind)::text IS NULL OR kind = sqlc.narg(kind))
+  AND (sqlc.narg(proposed_by)::text IS NULL OR proposed_by = sqlc.narg(proposed_by))
+  AND (sqlc.narg(from_at)::timestamptz IS NULL OR (proposed_at, change_id) < (sqlc.narg(from_at), sqlc.narg(from_id)::text))
+ORDER BY proposed_at DESC, change_id DESC
+LIMIT @row_limit;
+
+-- name: ListAnnouncementChangesNewer :many
+SELECT * FROM announcement_change_items
+WHERE (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
+  AND (sqlc.narg(kind)::text IS NULL OR kind = sqlc.narg(kind))
+  AND (sqlc.narg(proposed_by)::text IS NULL OR proposed_by = sqlc.narg(proposed_by))
+  AND (proposed_at, change_id) > (@from_at::timestamptz, @from_id::text)
+ORDER BY proposed_at, change_id
+LIMIT @row_limit;

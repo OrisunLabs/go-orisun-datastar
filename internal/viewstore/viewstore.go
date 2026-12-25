@@ -68,6 +68,10 @@ func AnnouncementsKey(sessionID, userRegisteredID string) string {
 	return viewKey("announcements", sessionID, userRegisteredID)
 }
 
+func AnnouncementChangeKey(sessionID, userRegisteredID, changeID string) string {
+	return viewKey("announcement-change", sessionID, userRegisteredID, changeID)
+}
+
 func ProfileKey(sessionID, userRegisteredID string) string {
 	return viewKey("profile", sessionID, userRegisteredID)
 }

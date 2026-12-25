@@ -11,6 +11,7 @@ import (
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/dbsql"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/keyset"
 )
 
 // ReadModel reads and projects proposals in PostgreSQL.
@@ -29,6 +30,34 @@ func (m *ReadModel) Open(ctx context.Context) ([]Item, error) {
 func (m *ReadModel) Closed(ctx context.Context) ([]Item, error) {
 	rows, err := dbsql.New(m.pool).ListClosedAnnouncementChanges(ctx)
 	return fromRows(rows), err
+}
+
+// Filter narrows the register. Empty fields match everything.
+type Filter struct {
+	Status     Status
+	Kind       Kind
+	ProposedBy string
+}
+
+// List returns one page of all proposals, newest first.
+func (m *ReadModel) List(ctx context.Context, filter Filter, cursor keyset.Cursor, size int) (keyset.Page[Item], error) {
+	queries := dbsql.New(m.pool)
+	status, kind, proposer := optional(string(filter.Status)), optional(string(filter.Kind)), optional(filter.ProposedBy)
+	return keyset.Load(cursor, size, func(item Item) keyset.Position { return keyset.Position{At: item.ProposedAt, ID: item.ID} },
+		func(cursor keyset.Cursor, limit int) ([]Item, error) {
+			if cursor.Newer {
+				rows, err := queries.ListAnnouncementChangesNewer(ctx, dbsql.ListAnnouncementChangesNewerParams{
+					Status: status, Kind: kind, ProposedBy: proposer, FromAt: timestamp(&cursor.From.At), FromID: cursor.From.ID, RowLimit: int32(limit),
+				})
+				return fromRows(rows), err
+			}
+			params := dbsql.ListAnnouncementChangesOlderParams{Status: status, Kind: kind, ProposedBy: proposer, RowLimit: int32(limit)}
+			if cursor.From != nil {
+				params.FromAt, params.FromID = timestamp(&cursor.From.At), &cursor.From.ID
+			}
+			rows, err := queries.ListAnnouncementChangesOlder(ctx, params)
+			return fromRows(rows), err
+		})
 }
 
 // Get returns ErrNotFound for an unknown proposal.
@@ -106,6 +135,7 @@ func fromRow(row dbsql.AnnouncementChangeItem) Item {
 	item := Item{
 		ID: row.ChangeID, Change: Change{Kind: Kind(row.Kind), Title: text(row.Title), Body: text(row.Body), Reason: text(row.Reason)},
 		ProposedBy: row.ProposedBy, ProposedAt: row.ProposedAt.Time, RejectionReason: text(row.RejectionReason),
+		Status:   Status(row.Status),
 		Position: eventstore.Position{Commit: row.LastEventCommitPosition, Prepare: row.LastEventPreparePosition},
 	}
 	if row.AnnouncementID != nil {

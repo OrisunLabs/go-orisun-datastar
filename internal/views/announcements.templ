@@ -53,6 +53,7 @@ templ AnnouncementBoardView(board AnnouncementBoard) {
 				for _, change := range board.Closed {
 					@announcementChangeRow(change)
 				}
+				<a class="btn btn-ghost justify-self-start" href="/announcements/changes">All proposals</a>
 			</section>
 		}
 	</div>
@@ -62,7 +63,7 @@ templ announcementChangeRow(change AnnouncementChange) {
 	<article class="panel flex flex-wrap items-center justify-between gap-3">
 		<div class="min-w-0">
 			<a class="font-semibold wrap-anywhere underline" href={ templ.SafeURL("/announcements/changes/" + change.ID) }>{ change.Heading }</a>
-			<p class="text-sm opacity-70">{ announcementAuthor(change) }</p>
+			<p class="text-sm opacity-70">{ announcementAuthor(change) } · { change.Proposed }</p>
 		</div>
 		@StatusBadge(change.Tone, change.Status)
 	</article>
@@ -95,46 +96,72 @@ templ AnnouncementChangePage(user User, change AnnouncementChange) {
 	@Base("Proposal") {
 		<main class="page app-page">
 			@AppNav(user, "announcements")
-			@PageHeader(PageHeading{Eyebrow: "Proposal", Title: change.Heading, Subtitle: announcementAuthor(change)})
-			<div class="grid gap-6">
+			<div data-init={ longRunningGetSSE("/announcements/changes/" + change.ID + "/stream") }></div>
+			@AnnouncementChangeView(change)
+			<a class="btn btn-ghost mt-6 justify-self-start" href="/announcements/changes">All proposals</a>
+		</main>
+	}
+}
+
+// AnnouncementChangeView is the live part of a proposal's page.
+templ AnnouncementChangeView(change AnnouncementChange) {
+	<div id="announcement-change">
+		@PageHeader(PageHeading{Eyebrow: "Proposal", Title: change.Heading, Subtitle: announcementAuthor(change)})
+		<div class="grid gap-6">
+			<section class="panel grid gap-3">
+				<div>
+					@StatusBadge(change.Tone, change.Status)
+				</div>
+				@DetailList(announcementChangeDetails(change))
+			</section>
+			if change.Current != nil {
 				<section class="panel grid gap-3">
-					<div>
-						@StatusBadge(change.Tone, change.Status)
-					</div>
-					if change.Reason != "" {
-						<p class="wrap-anywhere whitespace-pre-line">Reason: { change.Reason }</p>
-					}
-					if change.Title != "" {
-						<h2 class="text-lg font-bold wrap-anywhere">{ change.Title }</h2>
-						<p class="wrap-anywhere whitespace-pre-line">{ change.Body }</p>
-					}
-					if change.RejectionReason != "" {
-						<p class="wrap-anywhere whitespace-pre-line">Rejected: { change.RejectionReason }</p>
-					}
+					<h2 class="eyebrow">Current text</h2>
+					@DetailList([]Detail{{"Title", change.Current.Title}, {"Text", change.Current.Body}})
 				</section>
-				if change.Current != nil {
-					<section class="panel grid gap-3">
-						<p class="eyebrow">Current text</p>
-						<h2 class="text-lg font-bold wrap-anywhere">{ change.Current.Title }</h2>
-						<p class="wrap-anywhere whitespace-pre-line">{ change.Current.Body }</p>
+			}
+			if change.Waiting && !change.Mine {
+				if change.Outdated {
+					<p>The announcement changed after this was proposed, so it can only be rejected.</p>
+				} else {
+					<form method="post" action={ templ.SafeURL("/announcements/changes/" + change.ID + "/approve") } data-on:submit={ postFormSSE("/announcements/changes/" + change.ID + "/approve") }>
+						<button class="btn btn-primary" type="submit">Approve</button>
+					</form>
+				}
+				@FormPanel(Form{Title: "Reject", Action: "/announcements/changes/" + change.ID + "/reject"}) {
+					@FormField(announcementReasonField(), "")
+					<button class="btn btn-outline" type="submit">Reject</button>
+				}
+			}
+			<section class="panel grid gap-4">
+				<h2 class="eyebrow">History</h2>
+				@Timeline("History", change.Timeline)
+			</section>
+		</div>
+	</div>
+}
+
+templ AnnouncementChangesPage(user User, register AnnouncementChangeRegister) {
+	@Base("Proposals") {
+		<main class="page app-page">
+			@AppNav(user, "announcements")
+			@PageHeader(PageHeading{Eyebrow: "Announcements", Title: "Proposals", Subtitle: "Every change that was proposed, newest first."})
+			<div class="grid gap-6">
+				@FilterBar("/announcements/changes", register.Filtered) {
+					for _, filter := range register.Filters {
+						@FilterSelect(filter)
+					}
+				}
+				if len(register.Changes) == 0 {
+					@EmptyState("No proposals here", "Nothing matches. Clear the filters or propose a change.")
+				} else {
+					<section class="grid gap-3" aria-label="Proposals">
+						for _, change := range register.Changes {
+							@announcementChangeRow(change)
+						}
 					</section>
 				}
-				if change.Waiting && change.Mine {
-					<p>Another member must review this proposal.</p>
-				}
-				if change.Waiting && !change.Mine {
-					if change.Outdated {
-						<p>The announcement changed after this was proposed, so it can only be rejected.</p>
-					} else {
-						<form method="post" action={ templ.SafeURL("/announcements/changes/" + change.ID + "/approve") } data-on:submit={ postFormSSE("/announcements/changes/" + change.ID + "/approve") }>
-							<button class="btn btn-primary" type="submit">Approve</button>
-						</form>
-					}
-					@FormPanel(Form{Title: "Reject", Action: "/announcements/changes/" + change.ID + "/reject"}) {
-						@FormField(announcementReasonField(), "")
-						<button class="btn btn-outline" type="submit">Reject</button>
-					}
-				}
+				@Pager(register.Newer, register.Older)
 				<a class="btn btn-ghost justify-self-start" href="/announcements">Back to announcements</a>
 			</div>
 		</main>

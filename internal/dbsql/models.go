@@ -34,6 +34,7 @@ type AnnouncementChangeItem struct {
 	FailedAt                 pgtype.Timestamptz `json:"failed_at"`
 	LastEventCommitPosition  int64              `json:"last_event_commit_position"`
 	LastEventPreparePosition int64              `json:"last_event_prepare_position"`
+	Status                   string             `json:"status"`
 }
 
 type AnnouncementEventPosition struct {

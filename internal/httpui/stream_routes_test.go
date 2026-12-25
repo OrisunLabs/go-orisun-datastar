@@ -51,7 +51,14 @@ func (streamAnnouncements) ByID(context.Context, []string) (map[string]announcem
 	return nil, nil
 }
 
-type streamAnnouncementChanges struct{ AnnouncementChangeReader }
+type streamAnnouncementChanges struct {
+	AnnouncementChangeReader
+	version *atomic.Int64
+}
+
+func (s streamAnnouncementChanges) Get(context.Context, string) (announcementchange.Item, error) {
+	return announcementchange.Item{ID: "change", Change: announcementchange.Change{Kind: announcementchange.Define, Title: fmt.Sprintf("projected-%d", s.version.Load())}}, nil
+}
 
 func (streamAnnouncementChanges) Open(context.Context) ([]announcementchange.Item, error) {
 	return nil, nil
@@ -88,12 +95,12 @@ func readStreamUntil(t *testing.T, reader *bufio.Reader, expected string) {
 	}
 }
 func TestReadStreamsRefreshAndReconnect(t *testing.T) {
-	for _, route := range []string{"todo", "profile", "announcement"} {
+	for _, route := range []string{"todo", "profile", "announcement", "announcement change"} {
 		t.Run(route, func(t *testing.T) {
 			var version atomic.Int64
 			version.Store(1)
 			subscriber := streamSubscriber{registered: make(chan *streamSubscription, 2)}
-			app := Server{Sessions: streamSessions{}, Todos: streamTodos{&version}, Profiles: streamProfiles{&version}, Announcements: streamAnnouncements{version: &version}, AnnouncementChanges: streamAnnouncementChanges{}, Subscriber: subscriber, ViewStore: viewstore.NewMemoryStore()}
+			app := Server{Sessions: streamSessions{}, Todos: streamTodos{&version}, Profiles: streamProfiles{&version}, Announcements: streamAnnouncements{version: &version}, AnnouncementChanges: streamAnnouncementChanges{version: &version}, Subscriber: subscriber, ViewStore: viewstore.NewMemoryStore()}
 			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				r = r.WithContext(context.WithValue(r.Context(), userKey, views.User{UserRegisteredID: "user", EmailVerified: true}))
 				switch route {
@@ -103,6 +110,8 @@ func TestReadStreamsRefreshAndReconnect(t *testing.T) {
 					app.profileStream(w, r)
 				case "announcement":
 					app.announcementsStream(w, r)
+				case "announcement change":
+					app.announcementChangeStream(w, r)
 				}
 			})
 			server := httptest.NewServer(handler)
