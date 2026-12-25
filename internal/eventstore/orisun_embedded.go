@@ -69,6 +69,11 @@ type EmbeddedConfig struct {
 }
 
 func StartEmbeddedOrisun(ctx context.Context, cfg EmbeddedConfig) (*EmbeddedOrisun, error) {
+	// Orisun joins its settings into one string in which an empty value swallows
+	// the next one, so it would silently store events in another database.
+	if cfg.PostgresHost == "" || cfg.PostgresPort == "" || cfg.PostgresUser == "" || cfg.PostgresPassword == "" || cfg.PostgresDatabase == "" {
+		return nil, errors.New("postgres host, port, user, password and database are all required")
+	}
 	appConfig, err := config.LoadConfig()
 	if err != nil {
 		return nil, err
@@ -151,22 +156,23 @@ func ensureBoundary(ctx context.Context, store *embeddedpg.Store, manifest Manif
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		boundary, err := store.GetBoundary(waitCtx, name)
-		if err != nil {
-			return fmt.Errorf("get event boundary %q: %w", name, err)
-		}
-		if boundary.Placement.Backend != "postgres" || boundary.Placement.Namespace != "public" {
-			return fmt.Errorf("event boundary %q has unexpected placement: %+v", name, boundary.Placement)
-		}
-		if boundary.Status == boundarymodel.StatusFailed {
-			return fmt.Errorf("event boundary %q provisioning failed: %s", name, boundary.LastError)
-		}
-		if boundary.Status == boundarymodel.StatusActive && store.RequireBoundaryActive(name) == nil {
-			return nil
+		// Orisun hides a new event from this lookup while an older transaction is
+		// open anywhere on the server, so a boundary just created may be missing.
+		boundary, lookupErr := store.GetBoundary(waitCtx, name)
+		if lookupErr == nil {
+			if boundary.Placement.Backend != "postgres" || boundary.Placement.Namespace != "public" {
+				return fmt.Errorf("event boundary %q has unexpected placement: %+v", name, boundary.Placement)
+			}
+			if boundary.Status == boundarymodel.StatusFailed {
+				return fmt.Errorf("event boundary %q provisioning failed: %s", name, boundary.LastError)
+			}
+			if boundary.Status == boundarymodel.StatusActive && store.RequireBoundaryActive(name) == nil {
+				return nil
+			}
 		}
 		select {
 		case <-waitCtx.Done():
-			return fmt.Errorf("wait for event boundary %q: %w", name, waitCtx.Err())
+			return fmt.Errorf("wait for event boundary %q (a transaction left open on the server delays it): %w", name, errors.Join(waitCtx.Err(), lookupErr))
 		case <-ticker.C:
 		}
 	}

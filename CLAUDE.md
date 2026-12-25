@@ -22,6 +22,7 @@ task templ        # regenerate *_templ.go from .templ files
 task sqlc         # regenerate internal/dbsql from queries/ + migrations/
 task css          # compile src/input.css -> static/style.css
 task seed         # run seed tasks and exit
+task reseed       # DELETE all local development data, then migrate and seed
 task reset-read-models  # rebuild read models from events
 ```
 

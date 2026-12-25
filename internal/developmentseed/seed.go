@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
@@ -15,6 +16,7 @@ import (
 const DatasetVersion = "1"
 const DemoPassword = "StarterDemo123!"
 const dataset = "starter-demo"
+const day = 24 * time.Hour
 
 type Store interface {
 	eventstore.SaverV2
@@ -83,14 +85,17 @@ func Seed(ctx context.Context, s Store, keys auth.SubjectPiiKeyPort) (Result, er
 		if err != nil {
 			return out, fmt.Errorf("seed %s: %w", spec.key, err)
 		}
+		pause(ctx, time.Hour)
 		if err := seedBio(ctx, s, keys, spec, &u); err != nil {
 			return out, fmt.Errorf("seed %s profile: %w", spec.key, err)
 		}
+		pause(ctx, day)
 		u.Todos, err = seedTodos(ctx, s, spec, u.ID)
 		if err != nil {
 			return out, fmt.Errorf("seed %s todos: %w", spec.key, err)
 		}
 		out.Users = append(out.Users, u)
+		pause(ctx, day)
 	}
 	return out, nil
 }

@@ -85,6 +85,7 @@ task templ        # generate *_templ.go files
 task sqlc         # generate database code
 task migrate      # run database migrations and exit
 task seed         # create demo data, wait for projections, and exit
+task reseed       # DELETE all local development data, then migrate and seed
 task test         # run Go tests
 task vet          # run go vet
 task build        # build ./cmd/server

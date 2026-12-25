@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -39,7 +41,11 @@ type runOptions struct {
 	migrateOnly     bool
 	seedOnly        bool
 	resetReadModels bool
+	reseed          bool
 }
+
+// seeds reports whether the run fills the database with demo data and exits.
+func (o runOptions) seeds() bool { return o.seedOnly || o.reseed }
 
 type appComponents struct {
 	sessionManager      *auth.SessionManager
@@ -85,16 +91,21 @@ func parseOptions() runOptions {
 	migrateOnly := flag.Bool("migrate-only", false, "run database migrations and exit")
 	seedOnly := flag.Bool("seed-only", false, "run seed tasks and exit")
 	resetReadModels := flag.Bool("reset-read-models", false, "reset PostgreSQL read models and event-handler checkpoints")
+	reseed := flag.Bool("reseed-development", false, "DELETE all data in the local development database, then migrate and seed it")
 	flag.Parse()
-	return runOptions{migrateOnly: *migrateOnly, seedOnly: *seedOnly, resetReadModels: *resetReadModels}
+	return runOptions{migrateOnly: *migrateOnly, seedOnly: *seedOnly, resetReadModels: *resetReadModels, reseed: *reseed}
 }
 
 func run(ctx context.Context, stop context.CancelFunc, cfg config.Config, opts runOptions, logger *slog.Logger) error {
-	if opts.seedOnly && !cfg.DevelopmentCookie {
-		return fmt.Errorf("development seeding is disabled in production")
+	if err := validateRun(cfg, opts); err != nil {
+		return err
 	}
-	if opts.seedOnly && (opts.migrateOnly || opts.resetReadModels) {
-		return fmt.Errorf("seed-only cannot be combined with migration/reset flags")
+	if cfg.DevelopmentCookie {
+		release, err := postgres.HoldApplicationLock(ctx, cfg.PostgresURL, opts.reseed)
+		if err != nil {
+			return fmt.Errorf("lock database: %w", err)
+		}
+		defer release()
 	}
 	db, err := postgres.Open(ctx, cfg.PostgresURL)
 	if err != nil {
@@ -102,6 +113,12 @@ func run(ctx context.Context, stop context.CancelFunc, cfg config.Config, opts r
 	}
 	defer db.Close()
 
+	if opts.reseed {
+		if err := postgres.Reset(ctx, db, os.DirFS("migrations")); err != nil {
+			return fmt.Errorf("delete development data: %w", err)
+		}
+		logger.Info("development data deleted", "database", cfg.PostgresDatabase)
+	}
 	if err := postgres.Migrate(ctx, db); err != nil {
 		return fmt.Errorf("migrate postgres: %w", err)
 	}
@@ -140,8 +157,12 @@ func run(ctx context.Context, stop context.CancelFunc, cfg config.Config, opts r
 	viewStore := newViewStore(bus, logger)
 	components := newAppComponents(db, cfg, logger)
 	var seeded developmentseed.Result
-	if opts.seedOnly {
-		seeded, err = developmentseed.Seed(ctx, events, components.piiKeys)
+	if opts.seeds() {
+		seedCtx := ctx
+		if opts.reseed {
+			seedCtx = commandclock.WithClock(ctx, developmentseed.NewClock(commandclock.Now(ctx)))
+		}
+		seeded, err = developmentseed.Seed(seedCtx, events, components.piiKeys)
 		if err != nil {
 			return fmt.Errorf("seed development data: %w", err)
 		}
@@ -150,7 +171,7 @@ func run(ctx context.Context, stop context.CancelFunc, cfg config.Config, opts r
 	if err := requireDeclaredHandlers(manifest, factories); err != nil {
 		return err
 	}
-	if opts.seedOnly {
+	if opts.seeds() {
 		factories = projectionFactories(factories)
 	}
 	handlers, err := startEventHandlers(ctx, factories)
@@ -158,7 +179,7 @@ func run(ctx context.Context, stop context.CancelFunc, cfg config.Config, opts r
 		return err
 	}
 	defer stopEventHandlers(handlers)
-	if opts.seedOnly {
+	if opts.seeds() {
 		readyCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
 		if err := developmentseed.WaitForProjections(readyCtx, seeded, developmentseed.Readers{Auth: components.authUsers, Profiles: components.profileReadModel, Todos: components.todoReadModel}); err != nil {
@@ -191,6 +212,39 @@ func run(ctx context.Context, stop context.CancelFunc, cfg config.Config, opts r
 		Logger:                 logger,
 	}
 	return serveHTTP(ctx, stop, cfg.Port, app.Routes(), logger)
+}
+
+// validateRun rejects unsafe options before anything connects to a database.
+func validateRun(cfg config.Config, opts runOptions) error {
+	if opts.seeds() && !cfg.DevelopmentCookie {
+		return errors.New("development seeding is disabled in production")
+	}
+	selected := 0
+	for _, option := range []bool{opts.migrateOnly, opts.seedOnly, opts.resetReadModels, opts.reseed} {
+		if option {
+			selected++
+		}
+	}
+	if selected > 1 {
+		return errors.New("choose only one of the maintenance flags")
+	}
+	if opts.reseed {
+		return requireReseedTarget(cfg)
+	}
+	return nil
+}
+
+// requireReseedTarget allows deletion only on this machine, and only when read
+// models and events are configured to live in the same database.
+func requireReseedTarget(cfg config.Config) error {
+	database, err := postgres.RequireLocalDatabase(cfg.PostgresURL)
+	if err != nil {
+		return fmt.Errorf("refusing to reseed: %w", err)
+	}
+	if !postgres.IsLocalHost(cfg.PostgresHost) || cfg.PostgresPort != strconv.Itoa(int(database.Port)) || cfg.PostgresDatabase != database.Database {
+		return errors.New("refusing to reseed: DATABASE_URL and the POSTGRES_* settings name different databases")
+	}
+	return nil
 }
 
 func resetReadModels(ctx context.Context, db *pgxpool.Pool) error {

@@ -96,5 +96,9 @@ func Database(t testing.TB) *pgx.ConnConfig {
 	})
 	config := admin.Config().Copy()
 	config.Database = name
+	if config.Password == "" {
+		// Orisun needs one; a server that trusts local clients ignores it.
+		config.Password = "unused"
+	}
 	return config
 }

@@ -147,12 +147,14 @@ func seedTodos(ctx context.Context, s Store, spec userSpec, userID string) ([]To
 			return nil, err
 		}
 	}
+	pause(ctx, day)
 	if _, ok := states[2][todo.TodoRenamed]; !ok {
 		c := todo.RenameTodosCommand{UserID: userID, Operations: map[string]todo.TodoRename{spec.todoIDs[2]: {TodoRenamedID: uuidv7.NewString(), Title: renamedTitle, ExpectedTitle: titles[2]}}, Metadata: metadata(spec.key, todo.TodoRenamed)}
 		if err := todo.RenameTodosCommandHandler(ctx, c, s, s); err != nil {
 			return nil, err
 		}
 	}
+	pause(ctx, day)
 	completes := map[string]string{}
 	for i, id := range spec.todoIDs {
 		if i > 0 {
@@ -166,11 +168,13 @@ func seedTodos(ctx context.Context, s Store, spec userSpec, userID string) ([]To
 			return nil, err
 		}
 	}
+	pause(ctx, day)
 	if _, ok := states[2][todo.TodoReopened]; !ok {
 		if err := todo.ReopenTodosCommandHandler(ctx, todo.ReopenTodosCommand{UserID: userID, Operations: map[string]string{spec.todoIDs[2]: uuidv7.NewString()}, Metadata: metadata(spec.key, todo.TodoReopened)}, s, s); err != nil {
 			return nil, err
 		}
 	}
+	pause(ctx, day)
 	if _, ok := states[3][todo.TodoDeleted]; !ok {
 		if err := todo.DeleteTodosCommandHandler(ctx, todo.DeleteTodosCommand{UserID: userID, Operations: map[string]string{spec.todoIDs[3]: uuidv7.NewString()}, Metadata: metadata(spec.key, todo.TodoDeleted)}, s, s); err != nil {
 			return nil, err

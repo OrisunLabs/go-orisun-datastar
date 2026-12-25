@@ -133,6 +133,19 @@ record package and success out of the execution reaction. To remove the example,
 delete both packages, their pages, queries and migration 008, and their lines in
 the manifest, indexes, reset and `cmd/server/main.go`.
 
+### Development reseed
+
+`task reseed` empties the development database and fills it with the demo data
+again. Use it after changing event contracts, or when `task seed` refuses because
+demo data was edited. See `docs/development-seed.md` for what it deletes and
+when it refuses.
+
+- `postgres.HoldApplicationLock` keeps a reseed and a running app apart. Every
+  development run shares the lock; the reseed needs it alone.
+- `developmentseed.Clock` dates the new history over the past two weeks. Call
+  `pause` between steps of a demo history to let its time pass. `task seed` keeps
+  the wall clock, because it may add to existing facts.
+
 ### Command clock
 
 Commands take the moment from `commandclock.Now(ctx)`, read once per decision.
@@ -195,8 +208,7 @@ Ordered so that each step makes the next one smaller.
 | # | Pattern | Starter today | Notes |
 | --- | --- | --- | --- |
 | 1 | Rest of the UI kit: filters, registers with keyset pagination, detail and timeline | No page needs them yet | Add each with the first page that uses it |
-| 2 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
-| 3 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
+| 2 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
 
 ## Needs a decision
 

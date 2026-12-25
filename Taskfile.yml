@@ -36,6 +36,13 @@ tasks:
     cmds:
       - go run ./cmd/server -seed-only
 
+  reseed:
+    desc: Delete all data in the local development database, then migrate and seed it
+    prompt: This deletes every account, event and read model in your development database. Continue?
+    deps: [templ]
+    cmds:
+      - go run ./cmd/server -reseed-development
+
   reset-read-models:
     deps: [templ]
     cmds:
