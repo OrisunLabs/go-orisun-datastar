@@ -26,7 +26,7 @@ If a branch is already checked out in a separate worktree, use that worktree pat
 - Command-handler slices for business writes
 - pgx-backed sqlc database access
 - UUIDv7 identifiers for generated IDs
-- Authentication, sessions, email verification, password reset, profile editing, and todos
+- Authentication, sessions, email verification, password reset, profile editing, todos, and announcements that a second member approves
 - Local logged email sender for development and demos
 - Local filesystem upload storage served from `/static/uploads`
 - Tailwind v4 and DaisyUI compiled by `go tool gotailwind`

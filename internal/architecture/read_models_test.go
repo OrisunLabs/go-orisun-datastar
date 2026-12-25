@@ -19,9 +19,11 @@ const root = "../.."
 // readModelEvidence names the child table that records which occurrences built
 // each read model. Models are the ones sqlc generates from the migrations.
 var readModelEvidence = map[string]string{
-	"AuthUser":    "AuthEventPosition",
-	"ProfileStat": "ProfileEventPosition",
-	"TodoItem":    "TodoEventPosition",
+	"AuthUser":               "AuthEventPosition",
+	"AnnouncementItem":       "AnnouncementEventPosition",
+	"AnnouncementChangeItem": "AnnouncementChangeEventPosition",
+	"ProfileStat":            "ProfileEventPosition",
+	"TodoItem":               "TodoEventPosition",
 }
 
 func models(t *testing.T) map[string]*ast.StructType {

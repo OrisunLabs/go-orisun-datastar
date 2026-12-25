@@ -9,6 +9,8 @@ import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/config"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventcatalog"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/features/announcement"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/features/announcementchange"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/profile"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/todo"
 )
@@ -33,10 +35,10 @@ func TestSeedProductionAndMixedFlagsRejectedBeforeDatabaseAccess(t *testing.T) {
 func TestSeedStartsOnlyProjectionFactories(t *testing.T) {
 	all := applicationHandlers(nil, nil, nil, config.Config{}, appComponents{}, nil)
 	selected := projectionFactories(all)
-	if len(selected) != 3 {
+	if len(selected) != 5 {
 		t.Fatal("seed projection inventory changed", len(selected))
 	}
-	want := map[string]bool{auth.AuthUserProjectionEventHandlerName: true, profile.ProfileReadModelEventHandlerName: true, todo.TodoReadModelEventHandlerName: true}
+	want := map[string]bool{auth.AuthUserProjectionEventHandlerName: true, profile.ProfileReadModelEventHandlerName: true, todo.TodoReadModelEventHandlerName: true, announcement.ReadModelEventHandlerName: true, announcementchange.ReadModelEventHandlerName: true}
 	for _, f := range selected {
 		if !want[f.name] {
 			t.Fatal("seed enabled unrelated workflow", f.name)

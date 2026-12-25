@@ -17,7 +17,11 @@ func TestResetReadModelsClearsEvidenceExceptForErasedAccounts(t *testing.T) {
 		INSERT INTO profile_stats(user_id,last_event_commit_position,last_event_prepare_position) VALUES('user',1,1);
 		INSERT INTO profile_event_positions VALUES('user',1,1,'UserRegistered');
 		INSERT INTO todo_items(todo_id,user_id,title,last_event_commit_position,last_event_prepare_position,created_at,updated_at) VALUES('todo','user','Title',3,3,now(),now());
-		INSERT INTO todo_event_positions VALUES('todo',3,3,'TodoCreated')`); err != nil {
+		INSERT INTO todo_event_positions VALUES('todo',3,3,'TodoCreated');
+		INSERT INTO announcement_items VALUES('notice','T','B',NULL,'user',now(),now(),NULL,4,4);
+		INSERT INTO announcement_event_positions VALUES('notice',4,4,'AnnouncementDefined');
+		INSERT INTO announcement_change_items(change_id,kind,title,body,proposed_by,proposed_at,last_event_commit_position,last_event_prepare_position) VALUES('change','define','T','B','user',now(),3,4);
+		INSERT INTO announcement_change_event_positions VALUES('change',3,4,'AnnouncementChangeProposed')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := resetReadModels(t.Context(), pool); err != nil {
@@ -27,6 +31,8 @@ func TestResetReadModelsClearsEvidenceExceptForErasedAccounts(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT string_agg(row_key, ',') FROM (
 		SELECT row_key FROM auth_event_positions UNION ALL
 		SELECT row_key FROM profile_event_positions UNION ALL
+		SELECT row_key FROM announcement_event_positions UNION ALL
+		SELECT row_key FROM announcement_change_event_positions UNION ALL
 		SELECT row_key FROM todo_event_positions) evidence`).Scan(&left); err != nil || left != "erased" {
 		t.Fatalf("evidence left for %q, error = %v, want only the erased account", left, err)
 	}

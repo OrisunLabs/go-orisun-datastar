@@ -5,12 +5,15 @@ package eventcatalog
 import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/features/announcement"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/features/announcementchange"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/profile"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/todo"
 )
 
-// Application is the boundary of accounts, profiles and todos. They share one
-// because their commands and projections read each other's facts together.
+// Application is the boundary of accounts, profiles, todos and announcements.
+// Accounts and profiles share one because their projections read each other's
+// facts; the rest is small enough not to need its own.
 func Application(boundary string) eventstore.Manifest {
 	return eventstore.Manifest{
 		Boundary:    boundary,
@@ -41,6 +44,14 @@ func Application(boundary string) eventstore.Manifest {
 			todo.TodoCompleted,
 			todo.TodoReopened,
 			todo.TodoDeleted,
+			announcement.AnnouncementDefined,
+			announcement.AnnouncementRevised,
+			announcement.AnnouncementRetired,
+			announcementchange.AnnouncementChangeProposed,
+			announcementchange.AnnouncementChangeApproved,
+			announcementchange.AnnouncementChangeRejected,
+			announcementchange.AnnouncementChangeCompleted,
+			announcementchange.AnnouncementChangeFailed,
 		},
 		Indexes: applicationIndexes(),
 		EventHandlers: []string{
@@ -56,6 +67,10 @@ func Application(boundary string) eventstore.Manifest {
 			auth.AuthUserProjectionEventHandlerName,
 			profile.ProfileReadModelEventHandlerName,
 			todo.TodoReadModelEventHandlerName,
+			announcement.ReadModelEventHandlerName,
+			announcementchange.ReadModelEventHandlerName,
+			announcementchange.ExecutionEventHandlerName,
+			announcementchange.CompletionEventHandlerName,
 		},
 	}
 }

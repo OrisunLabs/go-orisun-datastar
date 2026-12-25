@@ -60,6 +60,8 @@ type Server struct {
 	Verifications          VerificationStore
 	Todos                  todo.TodoReadModelReader
 	Profiles               ProfileReader
+	Announcements          AnnouncementReader
+	AnnouncementChanges    AnnouncementChangeReader
 	Accounts               ProjectionReader
 	EventSaver             eventstore.SaverV2
 	EventRetriever         eventstore.Retriever
@@ -101,6 +103,7 @@ func (s Server) Routes() http.Handler {
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireVerifiedEmail)
 		s.todoRoutes(r)
+		s.announcementRoutes(r)
 		s.profileRoutes(r)
 	})
 

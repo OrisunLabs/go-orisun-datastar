@@ -516,6 +516,7 @@ a:not(.btn) {
     line-height: 0.92;
     font-weight: 900;
     letter-spacing: 0;
+    overflow-wrap: anywhere;
 }
 
 .page-subtitle {
@@ -970,11 +971,14 @@ a:not(.btn) {
     .nav-tabs {
         order: 3;
         width: 100%;
+        flex-wrap: wrap;
     }
 
     .nav-tab {
         min-width: 0;
-        flex: 1;
+        flex: 1 1 auto;
+        padding-inline: 0.45rem;
+        font-size: 0.82rem;
     }
 
     .page-title {

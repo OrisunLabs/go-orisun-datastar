@@ -21,5 +21,11 @@ DELETE FROM profile_stats;
 -- name: ResetReadModelTodos :exec
 DELETE FROM todo_items;
 
+-- name: ResetReadModelAnnouncements :exec
+DELETE FROM announcement_items;
+
+-- name: ResetReadModelAnnouncementChanges :exec
+DELETE FROM announcement_change_items;
+
 -- name: ResetEventHandlerCheckpoints :exec
 DELETE FROM projector_checkpoint;

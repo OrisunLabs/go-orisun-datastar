@@ -24,6 +24,11 @@ PII lookup indexes use protected blind-index fields, not plaintext event fields.
 | `todo_created` | `todoCreatedId`, `userId` | `TodoCreated` | Creation identity, ownership and collision guard. |
 | `todo_ancestry` | `scopes.todoCreatedId`, `userId` | `TodoRenamed`, `TodoCompleted`, `TodoReopened`, `TodoDeleted` | Per-todo authority, ownership and idempotency context. |
 | `todo_renamed_id`, `todo_completed_id`, `todo_reopened_id`, `todo_deleted_id` | `todoRenamedId`, `todoCompletedId`, `todoReopenedId`, `todoDeletedId` | The matching event type | Retry receipt and collision guard for each caller-owned operation ID. |
+| `announcement_defined_id`, `announcement_revised_id`, `announcement_retired_id` | `announcementDefinedId`, `announcementRevisedId`, `announcementRetiredId` | The matching event type | Record identity, retry receipt and collision guard for each operation ID. |
+| `announcement_ancestry` | `scopes.announcementDefinedId` | `AnnouncementRevised`, `AnnouncementRetired` | Current state of one announcement. |
+| `announcement_change_proposed_id` | `announcementChangeProposedId` | `AnnouncementChangeProposed` | Proposal identity and retry receipt. |
+| `announcement_change_operation` | `operationId` | `AnnouncementChangeApproved` | Finds the approval that a record fact carried out. |
+| `announcement_change_ancestry` | `scopes.announcementChangeProposedId` | `AnnouncementChangeApproved`, `AnnouncementChangeRejected`, `AnnouncementChangeCompleted`, `AnnouncementChangeFailed` | Decision and outcome of one proposal. |
 | `password_changed_id` | `passwordChangedId` | `PasswordChanged` | Exact password-change receipt and operation collision guard. |
 | `account_deleted_id` | `accountDeletedId` | `AccountDeleted` | Exact deletion receipt and operation collision guard. |
 | `account_deletion_requested_id` | `accountDeletionRequestedId` | `AccountDeletionRequested` | Exact deletion-request identity/collision lookup. |

@@ -23,6 +23,8 @@ import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/email"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventcatalog"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/features/announcement"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/features/announcementchange"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/profile"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/todo"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/httpui"
@@ -40,18 +42,20 @@ type runOptions struct {
 }
 
 type appComponents struct {
-	sessionManager    *auth.SessionManager
-	authUsers         *auth.AuthUserStore
-	authProjection    *auth.PostgreSQLProjectionRepository
-	verifications     *auth.VerificationStore
-	todoReadModel     *todo.ReadModel
-	todoProjection    *todo.PostgreSQLProjectionRepository
-	profileReadModel  *profile.ReadModel
-	profileProjection *profile.PostgreSQLProjectionRepository
-	emailSender       email.Sender
-	profileStorage    profile.ObjectStore
-	piiKeys           *auth.SubjectPiiKeyStore
-	accountDeletion   *auth.AccountDataDeletionStore
+	sessionManager      *auth.SessionManager
+	authUsers           *auth.AuthUserStore
+	authProjection      *auth.PostgreSQLProjectionRepository
+	verifications       *auth.VerificationStore
+	todoReadModel       *todo.ReadModel
+	todoProjection      *todo.PostgreSQLProjectionRepository
+	profileReadModel    *profile.ReadModel
+	announcements       *announcement.ReadModel
+	announcementChanges *announcementchange.ReadModel
+	profileProjection   *profile.PostgreSQLProjectionRepository
+	emailSender         email.Sender
+	profileStorage      profile.ObjectStore
+	piiKeys             *auth.SubjectPiiKeyStore
+	accountDeletion     *auth.AccountDataDeletionStore
 }
 
 type eventHandler interface {
@@ -176,6 +180,8 @@ func run(ctx context.Context, stop context.CancelFunc, cfg config.Config, opts r
 		Verifications:          components.verifications,
 		Todos:                  components.todoReadModel,
 		Profiles:               components.profileReadModel,
+		Announcements:          components.announcements,
+		AnnouncementChanges:    components.announcementChanges,
 		EventSaver:             events,
 		EventRetriever:         events,
 		ProfileStorage:         components.profileStorage,
@@ -208,6 +214,12 @@ func resetReadModels(ctx context.Context, db *pgxpool.Pool) error {
 		return err
 	}
 	if err := queries.ResetReadModelTodos(ctx); err != nil {
+		return err
+	}
+	if err := queries.ResetReadModelAnnouncements(ctx); err != nil {
+		return err
+	}
+	if err := queries.ResetReadModelAnnouncementChanges(ctx); err != nil {
 		return err
 	}
 	if err := queries.ResetReadModelAuthUsers(ctx); err != nil {
@@ -259,18 +271,20 @@ func newAppComponents(db *pgxpool.Pool, cfg config.Config, logger *slog.Logger) 
 	accountDeletion := auth.NewAccountDataDeletionStore(db, profileStorage)
 
 	return appComponents{
-		sessionManager:    sessionManager,
-		authUsers:         authUsers,
-		authProjection:    auth.NewPostgreSQLProjectionRepository(db),
-		verifications:     verifications,
-		todoReadModel:     todoReadModel,
-		todoProjection:    todo.NewPostgreSQLProjectionRepository(db),
-		profileReadModel:  profileReadModel,
-		profileProjection: profile.NewPostgreSQLProjectionRepository(db),
-		emailSender:       email.LogSender{Logger: logger},
-		profileStorage:    profileStorage,
-		piiKeys:           piiKeys,
-		accountDeletion:   accountDeletion,
+		sessionManager:      sessionManager,
+		authUsers:           authUsers,
+		authProjection:      auth.NewPostgreSQLProjectionRepository(db),
+		verifications:       verifications,
+		todoReadModel:       todoReadModel,
+		todoProjection:      todo.NewPostgreSQLProjectionRepository(db),
+		profileReadModel:    profileReadModel,
+		announcements:       announcement.NewReadModel(db),
+		announcementChanges: announcementchange.NewReadModel(db),
+		profileProjection:   profile.NewPostgreSQLProjectionRepository(db),
+		emailSender:         email.LogSender{Logger: logger},
+		profileStorage:      profileStorage,
+		piiKeys:             piiKeys,
+		accountDeletion:     accountDeletion,
 	}
 }
 
@@ -343,6 +357,18 @@ func applicationHandlers(store *eventstore.BoundaryStore, checkpointer eventstor
 				return todo.NewTodoReadModelEventHandler(store, checkpointer, components.todoProjection, bus, logger)
 			},
 		},
+		{name: announcement.ReadModelEventHandlerName, projection: true, create: func() (eventHandler, error) {
+			return announcement.NewReadModelEventHandler(store, checkpointer, components.announcements, bus, logger)
+		}},
+		{name: announcementchange.ReadModelEventHandlerName, projection: true, create: func() (eventHandler, error) {
+			return announcementchange.NewReadModelEventHandler(store, checkpointer, components.announcementChanges, bus, logger)
+		}},
+		{name: announcementchange.ExecutionEventHandlerName, create: func() (eventHandler, error) {
+			return announcementchange.NewExecutionEventHandler(store, checkpointer, store, store, logger)
+		}},
+		{name: announcementchange.CompletionEventHandlerName, create: func() (eventHandler, error) {
+			return announcementchange.NewCompletionEventHandler(store, checkpointer, store, store, logger)
+		}},
 	}
 }
 

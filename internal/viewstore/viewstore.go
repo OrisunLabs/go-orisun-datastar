@@ -64,6 +64,10 @@ func TodoListKey(sessionID, userRegisteredID string) string {
 	return viewKey("todo-list", sessionID, userRegisteredID)
 }
 
+func AnnouncementsKey(sessionID, userRegisteredID string) string {
+	return viewKey("announcements", sessionID, userRegisteredID)
+}
+
 func ProfileKey(sessionID, userRegisteredID string) string {
 	return viewKey("profile", sessionID, userRegisteredID)
 }

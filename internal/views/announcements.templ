@@ -1,0 +1,142 @@
+package views
+
+templ AnnouncementsPage(user User, board AnnouncementBoard) {
+	@Base("Announcements") {
+		<main class="page app-page">
+			@AppNav(user, "announcements")
+			@PageHeader(PageHeading{
+				Eyebrow:  "Shared",
+				Title:    "Announcements",
+				Subtitle: "Everyone sees these. One member proposes a change and another approves it.",
+			})
+			<div class="grid gap-6">
+				<div data-init={ longRunningGetSSE("/announcements/stream") }></div>
+				@AnnouncementBoardView(board)
+				@FormPanel(Form{Title: "Propose an announcement", Action: "/announcements"}) {
+					@FormField(announcementTitleField(""), "")
+					@FormField(announcementBodyField(""), "")
+					<button class="btn btn-primary" type="submit">Propose</button>
+				}
+			</div>
+		</main>
+	}
+}
+
+templ AnnouncementBoardView(board AnnouncementBoard) {
+	<div id="announcement-board" class="grid gap-6">
+		if len(board.Open) > 0 {
+			<section class="grid gap-3" aria-labelledby="open-changes">
+				<h2 id="open-changes" class="text-lg font-bold">Waiting for review</h2>
+				for _, change := range board.Open {
+					@announcementChangeRow(change)
+				}
+			</section>
+		}
+		<section class="grid gap-3" aria-label="Current announcements">
+			if len(board.Announcements) == 0 {
+				@EmptyState("No announcements yet", "Propose the first one below. It appears here once another member approves it.")
+			}
+			for _, item := range board.Announcements {
+				<article class="panel grid gap-2">
+					<div class="flex flex-wrap items-start justify-between gap-3">
+						<h2 class="min-w-0 text-lg font-bold wrap-anywhere">{ item.Title }</h2>
+						<a class="btn btn-outline btn-sm" href={ templ.SafeURL("/announcements/" + item.ID + "/edit") } aria-label={ "Propose a change to " + item.Title }>Propose a change</a>
+					</div>
+					<p class="wrap-anywhere whitespace-pre-line">{ item.Body }</p>
+					<p class="text-sm opacity-70">Updated { item.Updated }</p>
+				</article>
+			}
+		</section>
+		if len(board.Closed) > 0 {
+			<section class="grid gap-3" aria-labelledby="closed-changes">
+				<h2 id="closed-changes" class="text-lg font-bold">Recent decisions</h2>
+				for _, change := range board.Closed {
+					@announcementChangeRow(change)
+				}
+			</section>
+		}
+	</div>
+}
+
+templ announcementChangeRow(change AnnouncementChange) {
+	<article class="panel flex flex-wrap items-center justify-between gap-3">
+		<div class="min-w-0">
+			<a class="font-semibold wrap-anywhere underline" href={ templ.SafeURL("/announcements/changes/" + change.ID) }>{ change.Heading }</a>
+			<p class="text-sm opacity-70">{ announcementAuthor(change) }</p>
+		</div>
+		@StatusBadge(change.Tone, change.Status)
+	</article>
+}
+
+templ AnnouncementEditPage(user User, item Announcement) {
+	@Base("Propose a change") {
+		<main class="page app-page">
+			@AppNav(user, "announcements")
+			@PageHeader(PageHeading{Eyebrow: "Announcement", Title: "Propose a change", Subtitle: "Another member must approve it before anything changes."})
+			<div class="grid gap-6">
+				@FormPanel(Form{Title: "Revise", Action: "/announcements/" + item.ID + "/revise"}) {
+					<input type="hidden" name="baseRevisionId" value={ item.RevisionID }/>
+					@FormField(announcementTitleField(item.Title), "")
+					@FormField(announcementBodyField(item.Body), "")
+					<button class="btn btn-primary" type="submit">Propose revision</button>
+				}
+				@FormPanel(Form{Title: "Retire", Action: "/announcements/" + item.ID + "/retire"}) {
+					<input type="hidden" name="baseRevisionId" value={ item.RevisionID }/>
+					@FormField(announcementReasonField(), "")
+					<button class="btn btn-outline" type="submit">Propose retirement</button>
+				}
+				<a class="btn btn-ghost justify-self-start" href="/announcements">Back to announcements</a>
+			</div>
+		</main>
+	}
+}
+
+templ AnnouncementChangePage(user User, change AnnouncementChange) {
+	@Base("Proposal") {
+		<main class="page app-page">
+			@AppNav(user, "announcements")
+			@PageHeader(PageHeading{Eyebrow: "Proposal", Title: change.Heading, Subtitle: announcementAuthor(change)})
+			<div class="grid gap-6">
+				<section class="panel grid gap-3">
+					<div>
+						@StatusBadge(change.Tone, change.Status)
+					</div>
+					if change.Reason != "" {
+						<p class="wrap-anywhere whitespace-pre-line">Reason: { change.Reason }</p>
+					}
+					if change.Title != "" {
+						<h2 class="text-lg font-bold wrap-anywhere">{ change.Title }</h2>
+						<p class="wrap-anywhere whitespace-pre-line">{ change.Body }</p>
+					}
+					if change.RejectionReason != "" {
+						<p class="wrap-anywhere whitespace-pre-line">Rejected: { change.RejectionReason }</p>
+					}
+				</section>
+				if change.Current != nil {
+					<section class="panel grid gap-3">
+						<p class="eyebrow">Current text</p>
+						<h2 class="text-lg font-bold wrap-anywhere">{ change.Current.Title }</h2>
+						<p class="wrap-anywhere whitespace-pre-line">{ change.Current.Body }</p>
+					</section>
+				}
+				if change.Waiting && change.Mine {
+					<p>Another member must review this proposal.</p>
+				}
+				if change.Waiting && !change.Mine {
+					if change.Outdated {
+						<p>The announcement changed after this was proposed, so it can only be rejected.</p>
+					} else {
+						<form method="post" action={ templ.SafeURL("/announcements/changes/" + change.ID + "/approve") } data-on:submit={ postFormSSE("/announcements/changes/" + change.ID + "/approve") }>
+							<button class="btn btn-primary" type="submit">Approve</button>
+						</form>
+					}
+					@FormPanel(Form{Title: "Reject", Action: "/announcements/changes/" + change.ID + "/reject"}) {
+						@FormField(announcementReasonField(), "")
+						<button class="btn btn-outline" type="submit">Reject</button>
+					}
+				}
+				<a class="btn btn-ghost justify-self-start" href="/announcements">Back to announcements</a>
+			</div>
+		</main>
+	}
+}

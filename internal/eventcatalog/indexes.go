@@ -3,6 +3,8 @@ package eventcatalog
 import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/features/announcement"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/features/announcementchange"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/profile"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/todo"
 )
@@ -114,5 +116,12 @@ func applicationIndexes() []eventstore.BoundaryIndexDefinition {
 			Fields:     []string{auth.LoginAttemptUserRegisteredIDField},
 			EventTypes: []string{auth.LoginAttemptRecorded},
 		},
+		{Name: "announcement_defined_id", Fields: []string{announcement.DefinedIDField}, EventTypes: []string{announcement.AnnouncementDefined}},
+		{Name: "announcement_revised_id", Fields: []string{announcement.RevisedIDField}, EventTypes: []string{announcement.AnnouncementRevised}},
+		{Name: "announcement_retired_id", Fields: []string{announcement.RetiredIDField}, EventTypes: []string{announcement.AnnouncementRetired}},
+		{Name: "announcement_ancestry", Fields: []string{announcement.ScopeDefinedIDField}, EventTypes: []string{announcement.AnnouncementRevised, announcement.AnnouncementRetired}},
+		{Name: "announcement_change_proposed_id", Fields: []string{announcementchange.ProposedIDField}, EventTypes: []string{announcementchange.AnnouncementChangeProposed}},
+		{Name: "announcement_change_operation", Fields: []string{announcementchange.OperationIDField}, EventTypes: []string{announcementchange.AnnouncementChangeApproved}},
+		{Name: "announcement_change_ancestry", Fields: []string{announcementchange.ScopeProposedIDField}, EventTypes: []string{announcementchange.AnnouncementChangeApproved, announcementchange.AnnouncementChangeRejected, announcementchange.AnnouncementChangeCompleted, announcementchange.AnnouncementChangeFailed}},
 	}
 }

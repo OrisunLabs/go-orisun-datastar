@@ -40,6 +40,7 @@ templ AppNav(user User, active string) {
 		<div class="navbar-end nav-actions">
 			<div class="nav-tabs">
 				<a class={ "nav-tab", templ.KV("active", active == "todos") } href="/todos">Todos</a>
+				<a class={ "nav-tab", templ.KV("active", active == "announcements") } href="/announcements">Announcements</a>
 				<a class={ "nav-tab", templ.KV("active", active == "profile") } href="/profile">Profile</a>
 				<a class={ "nav-tab", templ.KV("active", active == "settings") } href="/profile/settings">Settings</a>
 			</div>

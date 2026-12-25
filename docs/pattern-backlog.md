@@ -66,7 +66,7 @@ after that. Back up, stop every node, then start the new version.
 
 A boundary is a separate event log with its own positions. One save, or one
 consistency check, never spans two. The starter runs one, `Application`, because
-accounts, profiles and todos read each other's facts. Add another for facts that
+accounts and profiles read each other's facts and the rest is small. Add another for facts that
 need no shared check with those, or that must grow or be secured separately.
 
 A manifest in `internal/eventcatalog` declares a boundary's event types, indexes
@@ -96,6 +96,42 @@ Rules across boundaries:
 Migration 007 adds the boundary to stored checkpoints, and the next start assigns
 existing ones to `ORISUN_GENERAL_BOUNDARY`. Older versions cannot save checkpoints
 after that, so stop every node first.
+
+### Record and process layers
+
+Use two layers when a change needs someone's approval. Announcements are the
+example: one member proposes, another approves, and everyone reads the result.
+
+| Layer | Package | Facts |
+| --- | --- | --- |
+| Record: what is true | `internal/features/announcement` | *Defined*, *Revised*, *Retired* |
+| Process: how it got approved | `internal/features/announcementchange` | *Proposed*, *Approved*, *Rejected*, *Completed*, *Failed* |
+
+The process package imports the record package, never the reverse, and process
+events point down at record facts in `scopes`. Anything that needs only the
+current state reads the record and ignores proposals.
+
+1. A proposal pins the revision its author saw. Proposing or approving against a
+   later revision is refused.
+2. The approval changes nothing by itself. It allocates an `operationId`.
+3. The execution reaction runs the record command, whose fact takes the operation
+   ID as its own ID. A redelivered approval therefore finds the first outcome.
+4. The completion reaction closes the change from the stored record fact. Record
+   facts nobody proposed are skipped.
+5. Two approved changes can still meet. The second one becomes *Failed*, naming
+   the revision or retirement that got there first. Any other error is retried.
+
+The reviewer must differ from the proposer. The starter has no roles, so any
+verified member may review, and one person can register two accounts. Check a
+permission in `announcement_handlers.go` before you rely on review.
+
+Announcement text is stored as plain text in events, so keep personal data out
+of it. A proposal cannot be withdrawn; another member has to reject it.
+
+Guards in `registration_architecture_test.go` keep process symbols out of the
+record package and success out of the execution reaction. To remove the example,
+delete both packages, their pages, queries and migration 008, and their lines in
+the manifest, indexes, reset and `cmd/server/main.go`.
 
 ### Command clock
 
@@ -159,9 +195,8 @@ Ordered so that each step makes the next one smaller.
 | # | Pattern | Starter today | Notes |
 | --- | --- | --- | --- |
 | 1 | Rest of the UI kit: filters, registers with keyset pagination, detail and timeline | No page needs them yet | Add each with the first page that uses it |
-| 2 | Record and process layers: *Defined / Revised / Retired* facts separate from proposal and decision facts, with an independent checker | No example | Needs a small example feature |
-| 3 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
-| 4 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
+| 2 | Development seed: `reseed` task, seed clock | `task seed` only | `reseed` deletes data, so development only |
+| 3 | Personal data as plain values in dedicated `Pii` events, erased by tombstoning the event | Encrypted per subject, erased by deleting the key | Blocked until Orisun ships tombstoning. The split into `Pii` events can land earlier; keep encryption until erasure works without it |
 
 ## Needs a decision
 

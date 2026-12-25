@@ -6488,6 +6488,9 @@
   .max-w-2xl {
     max-width: var(--container-2xl);
   }
+  .min-w-0 {
+    min-width: calc(var(--spacing) * 0);
+  }
   .flex-shrink {
     flex-shrink: 1;
   }
@@ -6681,14 +6684,29 @@
   .items-center {
     align-items: center;
   }
+  .items-start {
+    align-items: flex-start;
+  }
+  .justify-between {
+    justify-content: space-between;
+  }
   .gap-1 {
     gap: calc(var(--spacing) * 1);
+  }
+  .gap-2 {
+    gap: calc(var(--spacing) * 2);
   }
   .gap-3 {
     gap: calc(var(--spacing) * 3);
   }
   .gap-4 {
     gap: calc(var(--spacing) * 4);
+  }
+  .gap-6 {
+    gap: calc(var(--spacing) * 6);
+  }
+  .justify-self-start {
+    justify-self: flex-start;
   }
   .overflow-x-auto {
     overflow-x: auto;
@@ -7850,6 +7868,12 @@
   .text-wrap {
     text-wrap: wrap;
   }
+  .wrap-anywhere {
+    overflow-wrap: anywhere;
+  }
+  .whitespace-pre-line {
+    white-space: pre-line;
+  }
   .alert-error {
     @layer daisyui.l1.l2 {
       color: var(--color-error-content);
@@ -8343,6 +8367,9 @@
   }
   .opacity-60 {
     opacity: 60%;
+  }
+  .opacity-70 {
+    opacity: 70%;
   }
   .opacity-100 {
     opacity: 100%;
@@ -9595,6 +9622,7 @@ a:not(.btn) {
   line-height: 0.92;
   font-weight: 900;
   letter-spacing: 0;
+  overflow-wrap: anywhere;
 }
 .page-subtitle {
   max-width: 46rem;
@@ -10107,10 +10135,13 @@ a:not(.btn) {
   .nav-tabs {
     order: 3;
     width: 100%;
+    flex-wrap: wrap;
   }
   .nav-tab {
     min-width: 0;
-    flex: 1;
+    flex: 1 1 auto;
+    padding-inline: 0.45rem;
+    font-size: 0.82rem;
   }
   .page-title {
     font-size: 2.15rem;

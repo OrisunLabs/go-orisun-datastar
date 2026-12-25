@@ -8,6 +8,54 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AnnouncementChangeEventPosition struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
+}
+
+type AnnouncementChangeItem struct {
+	ChangeID                 string             `json:"change_id"`
+	Kind                     string             `json:"kind"`
+	AnnouncementID           *string            `json:"announcement_id"`
+	BaseRevisionID           *string            `json:"base_revision_id"`
+	Title                    *string            `json:"title"`
+	Body                     *string            `json:"body"`
+	Reason                   *string            `json:"reason"`
+	ProposedBy               string             `json:"proposed_by"`
+	ProposedAt               pgtype.Timestamptz `json:"proposed_at"`
+	ApprovedBy               *string            `json:"approved_by"`
+	ApprovedAt               pgtype.Timestamptz `json:"approved_at"`
+	RejectedBy               *string            `json:"rejected_by"`
+	RejectedAt               pgtype.Timestamptz `json:"rejected_at"`
+	RejectionReason          *string            `json:"rejection_reason"`
+	CompletedAt              pgtype.Timestamptz `json:"completed_at"`
+	FailedAt                 pgtype.Timestamptz `json:"failed_at"`
+	LastEventCommitPosition  int64              `json:"last_event_commit_position"`
+	LastEventPreparePosition int64              `json:"last_event_prepare_position"`
+}
+
+type AnnouncementEventPosition struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
+}
+
+type AnnouncementItem struct {
+	AnnouncementID           string             `json:"announcement_id"`
+	Title                    string             `json:"title"`
+	Body                     string             `json:"body"`
+	RevisionID               *string            `json:"revision_id"`
+	DefinedBy                string             `json:"defined_by"`
+	DefinedAt                pgtype.Timestamptz `json:"defined_at"`
+	UpdatedAt                pgtype.Timestamptz `json:"updated_at"`
+	RetiredAt                pgtype.Timestamptz `json:"retired_at"`
+	LastEventCommitPosition  int64              `json:"last_event_commit_position"`
+	LastEventPreparePosition int64              `json:"last_event_prepare_position"`
+}
+
 type AuthAccount struct {
 	ID                    string             `json:"id"`
 	AccountID             string             `json:"account_id"`
