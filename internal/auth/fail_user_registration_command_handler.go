@@ -2,10 +2,10 @@ package auth
 
 import (
 	"context"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
-	"time"
 )
 
 type FailUserRegistrationCommand struct {
@@ -24,7 +24,7 @@ func FailUserRegistrationCommandHandler(ctx context.Context, command FailUserReg
 	if model.failed {
 		return nil
 	}
-	event, err := NewUserRegistrationFailedEvent(uuidv7.NewString(), command.UserRegistrationStartedID, time.Now(), nil)
+	event, err := NewUserRegistrationFailedEvent(uuidv7.NewString(), command.UserRegistrationStartedID, commandclock.Now(ctx), nil)
 	if err != nil {
 		return err
 	}

@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/features/announcement"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/features/announcementchange"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/views"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/viewstore"
 	"github.com/go-chi/chi/v5"
@@ -30,8 +32,39 @@ func (s streamTodos) List(context.Context, string) ([]views.Todo, error) {
 
 type streamProfiles struct{ version *atomic.Int64 }
 
+func (streamProfiles) ProjectionReached(context.Context, string, eventstore.Position) (bool, error) {
+	return true, nil
+}
 func (s streamProfiles) User(context.Context, string) (views.User, error) {
 	return views.User{UserRegisteredID: "user", Name: fmt.Sprintf("projected-%d", s.version.Load()), Username: "user"}, nil
+}
+
+type streamAnnouncements struct {
+	AnnouncementReader
+	version *atomic.Int64
+}
+
+func (s streamAnnouncements) List(context.Context) ([]announcement.Announcement, error) {
+	return []announcement.Announcement{{ID: "notice", Title: fmt.Sprintf("projected-%d", s.version.Load())}}, nil
+}
+func (streamAnnouncements) ByID(context.Context, []string) (map[string]announcement.Announcement, error) {
+	return nil, nil
+}
+
+type streamAnnouncementChanges struct {
+	AnnouncementChangeReader
+	version *atomic.Int64
+}
+
+func (s streamAnnouncementChanges) Get(context.Context, string) (announcementchange.Item, error) {
+	return announcementchange.Item{ID: "change", Change: announcementchange.Change{Kind: announcementchange.Define, Title: fmt.Sprintf("projected-%d", s.version.Load())}}, nil
+}
+
+func (streamAnnouncementChanges) Open(context.Context) ([]announcementchange.Item, error) {
+	return nil, nil
+}
+func (streamAnnouncementChanges) Closed(context.Context) ([]announcementchange.Item, error) {
+	return nil, nil
 }
 
 type streamSubscription struct {
@@ -62,18 +95,23 @@ func readStreamUntil(t *testing.T, reader *bufio.Reader, expected string) {
 	}
 }
 func TestReadStreamsRefreshAndReconnect(t *testing.T) {
-	for _, route := range []string{"todo", "profile"} {
+	for _, route := range []string{"todo", "profile", "announcement", "announcement change"} {
 		t.Run(route, func(t *testing.T) {
 			var version atomic.Int64
 			version.Store(1)
 			subscriber := streamSubscriber{registered: make(chan *streamSubscription, 2)}
-			app := Server{Sessions: streamSessions{}, Todos: streamTodos{&version}, Profiles: streamProfiles{&version}, Subscriber: subscriber, ViewStore: viewstore.NewMemoryStore()}
+			app := Server{Sessions: streamSessions{}, Todos: streamTodos{&version}, Profiles: streamProfiles{&version}, Announcements: streamAnnouncements{version: &version}, AnnouncementChanges: streamAnnouncementChanges{version: &version}, Subscriber: subscriber, ViewStore: viewstore.NewMemoryStore()}
 			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				r = r.WithContext(context.WithValue(r.Context(), userKey, views.User{UserRegisteredID: "user", EmailVerified: true}))
-				if route == "todo" {
+				switch route {
+				case "todo":
 					app.todosStream(w, r)
-				} else {
+				case "profile":
 					app.profileStream(w, r)
+				case "announcement":
+					app.announcementsStream(w, r)
+				case "announcement change":
+					app.announcementChangeStream(w, r)
 				}
 			})
 			server := httptest.NewServer(handler)

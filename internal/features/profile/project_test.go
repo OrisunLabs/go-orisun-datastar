@@ -10,6 +10,7 @@ import (
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 	"golang.org/x/crypto/bcrypt"
@@ -125,7 +126,7 @@ func TestProfileBatchPartitions(t *testing.T) {
 		} else if !reflect.DeepEqual(baseline.rows, repo.rows) || !reflect.DeepEqual(baseline.receipts, repo.receipts) {
 			t.Fatal("partition-dependent state")
 		}
-		user := events[0].Event.EventID
+		user := eventstoretest.OwnID(events[0].Event)
 		s := repo.rows[user]
 		if s.Bio == nil || *s.Bio != "" || s.ImageURL == nil || s.HeaderImageURL == nil {
 			t.Fatal("field update lost another field or cleared value")
@@ -147,7 +148,7 @@ func TestProfilePublicationRetryAndRollback(t *testing.T) {
 			t.Fatal("published before commit")
 		}
 		calls++
-		user := events[0].Event.EventID
+		user := eventstoretest.OwnID(events[0].Event)
 		if subject != Channel(user) || !reflect.DeepEqual(payload, map[string]string{"userId": user}) {
 			t.Fatal("unexpected notification")
 		}
@@ -155,14 +156,14 @@ func TestProfilePublicationRetryAndRollback(t *testing.T) {
 	})
 	handler := &ReadModelEventHandler{repository: repo, keys: keys, publisher: publisher}
 	repo.failAt = 1
-	if err := handler.handle(t.Context(), events[0]); err == nil {
+	if err := handler.handle(t.Context(), []eventstore.ResolvedEvent{events[0]}); err == nil {
 		t.Fatal("save failure lost")
 	}
 	if calls != 0 || len(repo.rows) != 0 || len(repo.receipts) != 0 {
 		t.Fatal("partial commit/publication")
 	}
 	repo.failAt = 0
-	if err := handler.handle(t.Context(), events[0]); err == nil || calls != 1 {
+	if err := handler.handle(t.Context(), []eventstore.ResolvedEvent{events[0]}); err == nil || calls != 1 {
 		t.Fatal("publication failure lost")
 	}
 	saved := repo.saves
@@ -170,7 +171,7 @@ func TestProfilePublicationRetryAndRollback(t *testing.T) {
 	replay.Event.Data = nil
 	handler.keys = nil
 	handler.publisher = profilePublisherFunc(func(context.Context, string, any) error { calls++; return nil })
-	if err := handler.handle(t.Context(), replay); err != nil {
+	if err := handler.handle(t.Context(), []eventstore.ResolvedEvent{replay}); err != nil {
 		t.Fatal(err)
 	}
 	if repo.saves != saved || calls != 2 {
@@ -196,7 +197,7 @@ func TestProfileSparseAndHistoricalState(t *testing.T) {
 	if _, err := ProjectBatch(t.Context(), events[5:7], repo, keys); err != nil {
 		t.Fatal(err)
 	}
-	user := events[0].Event.EventID
+	user := eventstoretest.OwnID(events[0].Event)
 	state := repo.rows[user]
 	if state.Name != nil || state.ImageURL == nil || state.HeaderImageURL == nil || state.Bio == nil || *state.Bio != "" {
 		t.Fatal("sparse field preservation failed")

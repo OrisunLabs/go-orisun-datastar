@@ -17,7 +17,7 @@ type RegistrationCompletionEventHandler struct {
 
 func NewRegistrationCompletionEventHandler(subscriber eventstore.Subscriber, checkpointer eventstore.Checkpointer, saver eventstore.SaverV2, retriever eventstore.LatestRetriever, logger *slog.Logger) (*RegistrationCompletionEventHandler, error) {
 	handler := &RegistrationCompletionEventHandler{saver: saver, retriever: retriever}
-	global, err := eventstore.NewGlobalEventHandler(eventstore.GlobalEventHandlerConfig{Subscriber: subscriber, Checkpointer: checkpointer, Name: RegistrationCompletionEventHandlerName, Query: eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: UserRegistered}}}}}, Logger: logger, MaxEventRetries: -1, HandleEvent: handler.handle})
+	global, err := eventstore.NewGlobalEventHandler(eventstore.GlobalEventHandlerConfig{Subscriber: subscriber, Checkpointer: checkpointer, Name: RegistrationCompletionEventHandlerName, Query: eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: UserRegistered}}}}}, Logger: logger, MaxBatchRetries: -1, HandleEvents: eventstore.HandleEach(handler.handle)})
 	if err != nil {
 		return nil, err
 	}

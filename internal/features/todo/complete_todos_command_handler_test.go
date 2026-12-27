@@ -1,7 +1,6 @@
 package todo
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -50,14 +49,14 @@ func TestCompleteTodosRejectsForeignMemberWithoutPartialCompletion(t *testing.T)
 
 func TestCompleteTodosRejectsConcurrentDeletionAsOneBatch(t *testing.T) {
 	store, user, operations := bulkTodoFixture(t, false)
-	reader := &bulkChangeAfterRead{EmbeddedOrisun: store, change: func() {
+	reader := eventstoretest.AfterRead(t, store, nil, func() {
 		for id := range operations {
 			if err := DeleteTodosCommandHandler(t.Context(), DeleteTodosCommand{UserID: user, Operations: map[string]string{id: uuidv7.NewString()}}, store, store); err != nil {
 				t.Fatal(err)
 			}
 			break
 		}
-	}}
+	})
 	err := CompleteTodosCommandHandler(t.Context(), CompleteTodosCommand{UserID: user, Operations: operations}, store, reader)
 	if !errors.Is(err, eventstore.ErrConflict) {
 		t.Fatalf("concurrent batch: %v", err)
@@ -120,7 +119,11 @@ func TestCompleteTodoPersistsOnceAndEnforcesOwnership(t *testing.T) {
 func TestCompleteTodoRejectsConcurrentDeletion(t *testing.T) {
 	user, id := uuidv7.NewString(), uuidv7.NewString()
 	store := eventstoretest.New(t, mustTodoEvent(NewTodoCreatedEvent(id, user, "Ship starter", time.Now(), nil)))
-	reader := &deleteAfterRead{EmbeddedOrisun: store, user: user, todo: id, t: t}
+	reader := eventstoretest.AfterRead(t, store, nil, func() {
+		if err := DeleteTodosCommandHandler(t.Context(), DeleteTodosCommand{UserID: user, Operations: map[string]string{id: uuidv7.NewString()}}, store, store); err != nil {
+			t.Fatal(err)
+		}
+	})
 	err := CompleteTodosCommandHandler(t.Context(), CompleteTodosCommand{UserID: user, Operations: map[string]string{id: uuidv7.NewString()}}, store, reader)
 	if !errors.Is(err, eventstore.ErrConflict) {
 		t.Fatalf("concurrent completion: %v", err)
@@ -128,21 +131,4 @@ func TestCompleteTodoRejectsConcurrentDeletion(t *testing.T) {
 	if got := countSaved(t, store, TodoCompleted); got != 0 {
 		t.Fatalf("invalid completions: %d", got)
 	}
-}
-
-type deleteAfterRead struct {
-	*eventstore.EmbeddedOrisun
-	user, todo string
-	t          *testing.T
-}
-
-func (r *deleteAfterRead) GetLatestByCriteria(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-	latest, err := r.EmbeddedOrisun.GetLatestByCriteria(ctx, criteria)
-	if err != nil {
-		return latest, err
-	}
-	if err := DeleteTodosCommandHandler(ctx, DeleteTodosCommand{UserID: r.user, Operations: map[string]string{r.todo: uuidv7.NewString()}}, r.EmbeddedOrisun, r.EmbeddedOrisun); err != nil {
-		r.t.Fatal(err)
-	}
-	return latest, nil
 }

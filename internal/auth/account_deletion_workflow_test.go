@@ -1,18 +1,14 @@
 package auth
 
 import (
-	"context"
-	"errors"
-	"sync"
 	"testing"
-	"time"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 )
 
-func deletionWorkflowFixture(t *testing.T) (*eventstore.EmbeddedOrisun, RequestAccountDeletionCommand) {
+func deletionWorkflowFixture(t *testing.T) (*eventstore.BoundaryStore, RequestAccountDeletionCommand) {
 	t.Helper()
 	owner := uuidv7.NewString()
 	store := eventstoretest.New(t, registeredAuthEvent(t, owner))
@@ -54,7 +50,7 @@ func TestAccountDeletionSeparateReactionsAndStableOperation(t *testing.T) {
 		}
 	}
 	deleted := resetOutcomeFacts(t, store, AccountDeleted)
-	if len(deleted) != 1 || deleted[0].Event.EventID != request.OperationID || len(effects.deleted) != 1 || len(effects.destroyed) != 1 || len(resetOutcomeFacts(t, store, AccountDeletionCompleted)) != 0 {
+	if len(deleted) != 1 || eventstoretest.OwnID(deleted[0].Event) != request.OperationID || len(effects.deleted) != 1 || len(effects.destroyed) != 1 || len(resetOutcomeFacts(t, store, AccountDeletionCompleted)) != 0 {
 		t.Fatal("execution did not retain its single-command boundary")
 	}
 	if len(eventstore.Scopes(deleted[0].Event.Data)) != 1 {
@@ -102,70 +98,17 @@ func TestAccountDeletionExecutionRetriesCleanupFailure(t *testing.T) {
 }
 func TestConcurrentDeletionRequestsKeepOneFrozenOperation(t *testing.T) {
 	store, command := deletionWorkflowFixture(t)
-	ready := make(chan struct{}, 2)
-	release := make(chan struct{})
-	var once sync.Once
-	unblock := func() { once.Do(func() { close(release) }) }
-	defer unblock()
-	retriever := resetLatestFunc(func(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-		latest, err := store.GetLatestByCriteria(ctx, criteria)
-		if err != nil {
-			return latest, err
-		}
-		authority := false
-		for _, c := range criteria {
-			for _, tag := range c.Tags {
-				if tag.Key == eventstore.EventTypeField && tag.Value == UserRegistered {
-					authority = true
-				}
-			}
-		}
-		if authority {
-			ready <- struct{}{}
-			select {
-			case <-release:
-			case <-ctx.Done():
-				return latest, ctx.Err()
-			}
-		}
-		return latest, nil
-	})
-	results := make(chan error, 2)
-	for range 2 {
-		go func() {
-			_, err := RequestAccountDeletionCommandHandler(t.Context(), command, store, retriever)
-			results <- err
-		}()
+	request := func(reader eventstore.LatestRetriever) error {
+		_, err := RequestAccountDeletionCommandHandler(t.Context(), command, store, reader)
+		return err
 	}
-	for range 2 {
-		select {
-		case <-ready:
-		case <-time.After(5 * time.Second):
-			t.Fatal("requests did not reach authority")
-		}
-	}
-	unblock()
-	successes, conflicts := 0, 0
-	for range 2 {
-		select {
-		case err := <-results:
-			if err == nil {
-				successes++
-			} else if errors.Is(err, eventstore.ErrConflict) {
-				conflicts++
-			} else {
-				t.Fatal(err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("requests did not finish")
-		}
-	}
+	eventstoretest.Race(t, store, eventstoretest.Reading(UserRegistered), request, request)
 	requests := resetOutcomeFacts(t, store, AccountDeletionRequested)
-	if successes != 1 || conflicts != 1 || len(requests) != 1 {
+	if len(requests) != 1 {
 		t.Fatal("concurrent requests allocated multiple committed operations")
 	}
 	id, err := RequestAccountDeletionCommandHandler(t.Context(), command, store, store)
-	if err != nil || id != requests[0].Event.EventID {
+	if err != nil || id != eventstoretest.OwnID(requests[0].Event) {
 		t.Fatalf("retry did not recover accepted request: %v", err)
 	}
 }

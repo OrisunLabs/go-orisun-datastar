@@ -78,8 +78,8 @@ func TestAuthContractsRejectMalformedFactsBeforeConsumerEffects(t *testing.T) {
 			}
 			mutations := map[string]func(map[string]any){
 				"unknown": func(data map[string]any) { data["extra"] = true },
-				"identity mismatch": func(data map[string]any) {
-					data[strings.ToLower(event.EventType[:1])+event.EventType[1:]+"Id"] = uuidv7.NewString()
+				"noncanonical own ID": func(data map[string]any) {
+					data[strings.ToLower(event.EventType[:1])+event.EventType[1:]+"Id"] = "01900000-0000-7000-8000-00000000000A"
 				},
 				"legacy scope": func(data map[string]any) { data["scope"] = map[string]any{} },
 			}

@@ -60,6 +60,3 @@ sql:
             go_type:
               import: database/sql
               type: NullTime
-          - column: "*.event_positions"
-            go_type:
-              type: "[]byte"

@@ -1,18 +1,16 @@
 package auth
 
 import (
-	"context"
 	"errors"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
-	"sync"
 	"testing"
 	"time"
 )
 
-func stagedRegistration(t *testing.T, store *eventstore.EmbeddedOrisun, keys *authTestKeys) StartUserRegistrationResult {
+func stagedRegistration(t *testing.T, store *eventstore.BoundaryStore, keys *authTestKeys) StartUserRegistrationResult {
 	t.Helper()
 	result, err := StartUserRegistrationCommandHandler(t.Context(), StartUserRegistrationCommand{Username: "staged-user", Email: "staged@example.com", Password: "secret123", FirstName: "Staged", LastName: "User", YearOfBirth: 1990}, store, store, keys)
 	if err != nil {
@@ -20,7 +18,7 @@ func stagedRegistration(t *testing.T, store *eventstore.EmbeddedOrisun, keys *au
 	}
 	return result
 }
-func verifyStagedRegistration(t *testing.T, store *eventstore.EmbeddedOrisun, result StartUserRegistrationResult) {
+func verifyStagedRegistration(t *testing.T, store *eventstore.BoundaryStore, result StartUserRegistrationResult) {
 	t.Helper()
 	generated, err := GenerateEmailVerificationOTPCommandHandler(t.Context(), GenerateEmailVerificationOTPCommand{UserRegistrationStartedID: result.UserRegistrationStartedID}, store, store)
 	if err != nil {
@@ -31,7 +29,7 @@ func verifyStagedRegistration(t *testing.T, store *eventstore.EmbeddedOrisun, re
 	}
 }
 
-func executeRegistrationForTest(t *testing.T, store *eventstore.EmbeddedOrisun, keys SubjectPiiKeyReader) {
+func executeRegistrationForTest(t *testing.T, store *eventstore.BoundaryStore, keys SubjectPiiKeyReader) {
 	t.Helper()
 	execute := &RegistrationExecutionEventHandler{saver: store, retriever: store, keys: keys}
 	for _, e := range resetOutcomeFacts(t, store, EmailVerificationOTPValidated) {
@@ -40,7 +38,7 @@ func executeRegistrationForTest(t *testing.T, store *eventstore.EmbeddedOrisun, 
 		}
 	}
 }
-func completeRegistrationForTest(t *testing.T, store *eventstore.EmbeddedOrisun) {
+func completeRegistrationForTest(t *testing.T, store *eventstore.BoundaryStore) {
 	t.Helper()
 	complete := &RegistrationCompletionEventHandler{saver: store, retriever: store}
 	for _, e := range resetOutcomeFacts(t, store, UserRegistered) {
@@ -178,63 +176,18 @@ func TestRegistrationExecutionConcurrentIdentityGuard(t *testing.T) {
 	second := stagedRegistration(t, store, keys)
 	verifyStagedRegistration(t, store, first)
 	verifyStagedRegistration(t, store, second)
-	ready := make(chan struct{}, 2)
-	release := make(chan struct{})
-	var once sync.Once
-	unblock := func() { once.Do(func() { close(release) }) }
-	defer unblock()
-	retriever := resetLatestFunc(func(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-		latest, err := store.GetLatestByCriteria(ctx, criteria)
-		if err != nil {
-			return latest, err
-		}
-		effective := false
-		for _, c := range criteria {
-			for _, tag := range c.Tags {
-				if tag.Key == UserRegisteredUsernameHashField {
-					effective = true
-				}
-			}
-		}
-		if effective {
-			ready <- struct{}{}
-			select {
-			case <-release:
-			case <-ctx.Done():
-				return latest, ctx.Err()
-			}
-		}
-		return latest, nil
-	})
-	reaction := &RegistrationExecutionEventHandler{saver: store, retriever: retriever, keys: keys}
-	results := make(chan error, 2)
-	for _, e := range resetOutcomeFacts(t, store, EmailVerificationOTPValidated) {
-		go func(e eventstore.ResolvedEvent) { results <- reaction.handle(t.Context(), e) }(e)
+	validated := resetOutcomeFacts(t, store, EmailVerificationOTPValidated)
+	if len(validated) != 2 {
+		t.Fatalf("validated registrations = %d", len(validated))
 	}
-	for range 2 {
-		select {
-		case <-ready:
-		case <-time.After(5 * time.Second):
-			t.Fatal("executions did not reach effective authority")
+	execute := func(validation eventstore.ResolvedEvent) func(eventstore.LatestRetriever) error {
+		return func(reader eventstore.LatestRetriever) error {
+			reaction := &RegistrationExecutionEventHandler{saver: store, retriever: reader, keys: keys}
+			return reaction.handle(t.Context(), validation)
 		}
 	}
-	unblock()
-	successes, conflicts := 0, 0
-	for range 2 {
-		select {
-		case err := <-results:
-			if err == nil {
-				successes++
-			} else if errors.Is(err, eventstore.ErrConflict) {
-				conflicts++
-			} else {
-				t.Fatal(err)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("execution did not finish")
-		}
-	}
-	if successes != 1 || conflicts != 1 || len(resetOutcomeFacts(t, store, UserRegistered)) != 1 {
+	eventstoretest.Race(t, store, eventstoretest.Reading(UserRegistered, UserRegisteredUsernameHashField), execute(validated[0]), execute(validated[1]))
+	if len(resetOutcomeFacts(t, store, UserRegistered)) != 1 {
 		t.Fatal("concurrent execution duplicated accepted identity")
 	}
 	completeRegistrationForTest(t, store)

@@ -23,12 +23,12 @@ var fixtureLogger = sync.OnceValues(func() (logging.Logger, error) {
 // New creates a private SQLite database in RAM. It uses Orisun's actual query
 // engine and atomic consistency checks without starting NATS or PostgreSQL.
 // The fixture has no subscriptions; reaction tests deliver events explicitly.
-func New(t testing.TB, events ...eventstore.DomainEvent) *eventstore.EmbeddedOrisun {
+func New(t testing.TB, events ...eventstore.DomainEvent) *eventstore.BoundaryStore {
 	t.Helper()
 	return newSQLiteStore(t, events...)
 }
 
-func newSQLiteStore(t testing.TB, events ...eventstore.DomainEvent) *eventstore.EmbeddedOrisun {
+func newSQLiteStore(t testing.TB, events ...eventstore.DomainEvent) *eventstore.BoundaryStore {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)

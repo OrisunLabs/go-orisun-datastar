@@ -1,0 +1,177 @@
+package views
+
+import "fmt"
+
+// The kit holds the markup that pages share. Pages compose these components;
+// kit_test.go stops them from writing the same markup again.
+templ PageHeader(heading PageHeading) {
+	<header class="page-header">
+		if heading.Eyebrow != "" {
+			<p class="eyebrow">{ heading.Eyebrow }</p>
+		}
+		<h1 class="page-title">{ heading.Title }</h1>
+		if heading.Subtitle != "" {
+			<p class="page-subtitle">{ heading.Subtitle }</p>
+		}
+	</header>
+}
+
+// FormPanel holds the form's fields and its submit button as children. Method
+// is always set, so a form sent before Datastar loads never puts its values in
+// the address.
+templ FormPanel(form Form) {
+	<form
+		class="stack-form panel"
+		method="post"
+		action={ templ.SafeURL(form.Action) }
+		if form.Upload {
+			enctype="multipart/form-data"
+		} else {
+			data-on:submit={ postFormSSE(form.Action) }
+		}
+	>
+		<h2 class="text-lg font-bold">{ form.Title }</h2>
+		@FormError(form.Error)
+		{ children... }
+	</form>
+}
+
+// FormError says why the server refused the whole form.
+templ FormError(message string) {
+	if message != "" {
+		<div class="alert alert-error alert-soft" role="alert">{ message }</div>
+	}
+}
+
+templ FormField(field Field, message string) {
+	<label class="form-field">
+		<span class="font-semibold">{ field.Label }</span>
+		switch field.Type {
+			case "textarea":
+				<textarea class={ "textarea min-h-32 w-full", templ.KV("textarea-error", message != "") } { controlAttributes(field, message)... }>{ field.Value }</textarea>
+			case "file":
+				<input class={ "file-input w-full", templ.KV("file-input-error", message != "") } type="file" accept={ field.Accept } { controlAttributes(field, message)... }/>
+			default:
+				<input class={ "input w-full", templ.KV("input-error", message != "") } type={ field.Type } value={ field.Value } { controlAttributes(field, message)... }/>
+		}
+		if message != "" {
+			<small id={ fieldErrorID(field) } class="text-error" role="alert">{ message }</small>
+		}
+	</label>
+}
+
+// EmptyState stands in for a list or table with nothing in it.
+templ EmptyState(title string, text string) {
+	<div class="empty">
+		<h2>{ title }</h2>
+		<p>{ text }</p>
+	</div>
+}
+
+templ StatusBadge(tone StatusTone, label string) {
+	<span class="status-badge" data-tone={ string(tone) }>{ label }</span>
+}
+
+// Working says, in its children, what the server is still doing.
+templ Working() {
+	<div class="flex items-center gap-3">
+		<span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+		<p>
+			{ children... }
+		</p>
+	</div>
+}
+
+// SseIndicator spins while the request named by signalName is running.
+templ SseIndicator(signalName string) {
+	<span class="loading loading-spinner loading-sm" data-class={ fmt.Sprintf("{'opacity-100': $%s, 'opacity-0': !$%s}", signalName, signalName) }></span>
+}
+
+// Dialog asks for a decision on top of the page. Open it with showDialog(id).
+// Closing it clears what was typed. Show errors inside it: a modal dialog covers
+// the page's flash message.
+templ Dialog(id string, title string) {
+	<dialog id={ id } class="modal" aria-labelledby={ id + "-title" } data-on:close="el.querySelectorAll('form').forEach((form) => form.reset())">
+		<div class="modal-box grid gap-4">
+			<h2 id={ id + "-title" } class="text-lg font-bold">{ title }</h2>
+			{ children... }
+		</div>
+	</dialog>
+}
+
+// FilterBar narrows the register on its page. It is an ordinary GET form, so a
+// filtered page has an address to bookmark or share. Applying a filter goes back
+// to the first page. Filtered adds the way back to everything.
+templ FilterBar(action string, filtered bool) {
+	<form class="panel flex flex-wrap items-end gap-3" method="get" action={ templ.SafeURL(action) } role="search">
+		{ children... }
+		<button class="btn btn-outline" type="submit">Apply</button>
+		if filtered {
+			<a class="btn btn-ghost" href={ templ.SafeURL(action) }>Clear</a>
+		}
+	</form>
+}
+
+// FilterSelect offers a choice inside a FilterBar. An empty value matches all.
+templ FilterSelect(filter Filter) {
+	<label class="grid min-w-36 flex-1 gap-1">
+		<span class="text-sm font-semibold">{ filter.Label }</span>
+		<select class="select w-full" name={ filter.Name }>
+			for _, option := range filter.Options {
+				<option value={ option.Value } selected?={ option.Value == filter.Value }>{ option.Label }</option>
+			}
+		</select>
+	</label>
+}
+
+// Pager leads to the neighboring pages of a register. An empty address means
+// there is none.
+templ Pager(newer string, older string) {
+	if newer != "" || older != "" {
+		<nav class="flex justify-between gap-3" aria-label="Pages">
+			if newer != "" {
+				<a class="btn btn-outline btn-sm" rel="prev" href={ templ.SafeURL(newer) }>Newer</a>
+			}
+			if older != "" {
+				<a class="btn btn-outline btn-sm ml-auto" rel="next" href={ templ.SafeURL(older) }>Older</a>
+			}
+		</nav>
+	}
+}
+
+// DetailList shows the fields of one record. Fields without a value are left out.
+templ DetailList(details []Detail) {
+	<dl class="grid gap-3">
+		for _, detail := range details {
+			if detail.Value != "" {
+				<div>
+					<dt class="text-sm opacity-70">{ detail.Label }</dt>
+					<dd class="wrap-anywhere whitespace-pre-line">{ detail.Value }</dd>
+				</div>
+			}
+		}
+	</dl>
+}
+
+// Timeline tells what happened to one record, oldest first. A step without a
+// time has not happened yet.
+templ Timeline(label string, steps []TimelineStep) {
+	<ol class="grid gap-4 border-l-2 border-base-300 pl-4" aria-label={ label }>
+		for _, step := range steps {
+			<li
+				class={ templ.KV("opacity-70", step.At == "") }
+				if step.At == "" {
+					aria-current="step"
+				}
+			>
+				<p class="font-semibold">{ step.Title }</p>
+				if step.At != "" {
+					<p class="text-sm opacity-70">{ step.At }</p>
+				}
+				if step.Note != "" {
+					<p class="wrap-anywhere whitespace-pre-line">{ step.Note }</p>
+				}
+			</li>
+		}
+	</ol>
+}

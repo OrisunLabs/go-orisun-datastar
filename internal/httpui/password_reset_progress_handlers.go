@@ -46,7 +46,7 @@ func (s Server) passwordResetProcessingPage(w http.ResponseWriter, r *http.Reque
 	state, err := s.passwordResetProgressState(r.Context(), id)
 	if err != nil {
 		code := http.StatusServiceUnavailable
-		if errors.Is(err, eventstore.ErrNotFound) || errors.Is(err, eventstore.ErrInvalidEvent) {
+		if progressUnavailable(err) {
 			code = http.StatusNotFound
 		}
 		http.Error(w, "Password reset is unavailable. Please try again.", code)
@@ -61,12 +61,6 @@ func (s Server) passwordResetProcessingPage(w http.ResponseWriter, r *http.Reque
 }
 func (s Server) passwordResetProgressStream(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "authorizationID")
-	if _, err := s.passwordResetProgressState(r.Context(), id); err != nil {
-		writeSSE(w, r, func(sse *datastar.ServerSentEventGenerator) error {
-			return alert(sse, "Password reset is unavailable. Please refresh.")
-		})
-		return
-	}
 	key := viewstore.PasswordResetProgressKey(authProgressViewSessionID(w, r, "password_reset_view", "/password-reset"), id)
 	sse := newSSE(w, r)
 	err := streamViewStoreFatMorph[passwordResetProgressState](r.Context(), sse, viewStoreFatMorphConfig[passwordResetProgressState]{
@@ -93,6 +87,10 @@ func (s Server) passwordResetProgressStream(w http.ResponseWriter, r *http.Reque
 		},
 	})
 	if err != nil && !errors.Is(err, errPasswordResetStreamFinished) {
-		_ = alert(sse, "Could not check password reset progress. Please refresh.")
+		message := "Could not check password reset progress. Please refresh."
+		if progressUnavailable(err) {
+			message = "Password reset is unavailable."
+		}
+		_ = alert(sse, message)
 	}
 }

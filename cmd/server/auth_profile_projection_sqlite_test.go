@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/profile"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/sqlitetest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
@@ -22,7 +23,7 @@ func nativeOwnedAuthProjection(t *testing.T) (*auth.SQLiteProjectionRepository, 
 }
 
 func ownedAuthSnapshot(t *testing.T, pool *sql.DB) string {
-	return sqlitetest.Snapshot(t, pool, "auth_user")
+	return sqlitetest.Snapshot(t, pool, "auth_user", "auth_event_positions")
 }
 
 func TestSQLiteAuthOwnsProfileFactsWithoutProfileTable(t *testing.T) {
@@ -55,7 +56,7 @@ func TestSQLiteAuthOwnsProfileFactsWithoutProfileTable(t *testing.T) {
 		} else if snapshot != baseline {
 			t.Fatal("profile state depends on delivery partition")
 		}
-		user := events[0].Event.EventID
+		user := eventstoretest.OwnID(events[0].Event)
 		if _, err := pool.ExecContext(t.Context(), `INSERT INTO auth_session(id,token,user_id,expires_at) VALUES('session','session-token',$1,datetime('now','+1 hour'))`, user); err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +123,7 @@ func TestSQLiteAuthProfileClearingPreservesOtherFacts(t *testing.T) {
 	if err := auth.ProjectBatch(t.Context(), events, repo, keys, authProfileSource(), nil); err != nil {
 		t.Fatal(err)
 	}
-	user := events[0].Event.EventID
+	user := eventstoretest.OwnID(events[0].Event)
 	cleared, err := profile.NewProfileBioUpdatedEvent(uuidv7.NewString(), "", time.Now().UTC(), user, keys.key, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +144,7 @@ func TestSQLiteAuthProfileClearingPreservesOtherFacts(t *testing.T) {
 func TestSQLiteAuthSkipsErasedProfileSourcesWithoutKeys(t *testing.T) {
 	repo, pool := nativeOwnedAuthProjection(t)
 	history, _ := authProfileHistory(t)
-	user := history[0].Event.EventID
+	user := eventstoretest.OwnID(history[0].Event)
 	// The composition fixture intentionally has no profile table: erasure is auth-owned evidence.
 	if _, err := pool.ExecContext(t.Context(), "INSERT INTO auth_erased_users(user_id) VALUES ($1)", user); err != nil {
 		t.Fatal(err)

@@ -13,7 +13,7 @@ import (
 // Authority selection and observations belong to one behavior. Event contracts,
 // pure utilities and exported command composition remain independently shareable.
 func TestCommandAuthorityHelpersStayWithinOwningSlice(t *testing.T) {
-	for _, root := range []string{"../auth", "../features/todo", "../features/profile"} {
+	for _, root := range []string{"../auth", "../features/todo", "../features/profile", "../features/announcement", "../features/announcementchange"} {
 		fset := token.NewFileSet()
 		files := map[string]*ast.File{}
 		functions := map[string]*ast.FuncDecl{}

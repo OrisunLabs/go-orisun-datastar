@@ -88,7 +88,7 @@ func (s Server) renameTodo(w http.ResponseWriter, r *http.Request) {
 	user := currentUser(r)
 	err := todo.RenameTodosCommandHandler(r.Context(), todo.RenameTodosCommand{
 		UserID:     user.UserRegisteredID,
-		Operations: map[string]todo.TodoRename{chi.URLParam(r, "todoID"): {EventID: uuidv7.NewString(), Title: r.FormValue("title"), ExpectedTitle: r.FormValue("expectedTitle")}},
+		Operations: map[string]todo.TodoRename{chi.URLParam(r, "todoID"): {TodoRenamedID: uuidv7.NewString(), Title: r.FormValue("title"), ExpectedTitle: r.FormValue("expectedTitle")}},
 		Metadata:   eventstore.HTTPCommandMetadata(r, user.UserRegisteredID),
 	}, s.EventSaver, s.EventRetriever)
 	emptySSE(w, r, err)

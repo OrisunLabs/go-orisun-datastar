@@ -18,12 +18,41 @@ func (q *Queries) ResetEventHandlerCheckpoints(ctx context.Context) error {
 	return err
 }
 
+const resetReadModelAnnouncementChanges = `-- name: ResetReadModelAnnouncementChanges :exec
+DELETE FROM announcement_change_items
+`
+
+func (q *Queries) ResetReadModelAnnouncementChanges(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, resetReadModelAnnouncementChanges)
+	return err
+}
+
+const resetReadModelAnnouncements = `-- name: ResetReadModelAnnouncements :exec
+DELETE FROM announcement_items
+`
+
+func (q *Queries) ResetReadModelAnnouncements(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, resetReadModelAnnouncements)
+	return err
+}
+
 const resetReadModelAuthAccounts = `-- name: ResetReadModelAuthAccounts :exec
 DELETE FROM auth_account
 `
 
 func (q *Queries) ResetReadModelAuthAccounts(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, resetReadModelAuthAccounts)
+	return err
+}
+
+const resetReadModelAuthEventPositions = `-- name: ResetReadModelAuthEventPositions :exec
+DELETE FROM auth_event_positions
+WHERE row_key NOT IN (SELECT user_id FROM auth_erased_users)
+`
+
+// Evidence for erased accounts stays, like their erasure marker.
+func (q *Queries) ResetReadModelAuthEventPositions(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, resetReadModelAuthEventPositions)
 	return err
 }
 

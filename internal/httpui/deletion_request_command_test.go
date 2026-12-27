@@ -63,7 +63,14 @@ func TestHTTPDeletionRequestUsesSessionIDsAndEventPassword(t *testing.T) {
 	request := httptest.NewRequest("POST", "/settings/delete-account", strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request = request.WithContext(context.WithValue(request.Context(), userKey, views.User{ID: owner, UserRegisteredID: owner, Email: "stale@example.com"}))
+	refused := request.Clone(request.Context())
+	refused.Body = io.NopCloser(strings.NewReader("password=wrong"))
 	response := httptest.NewRecorder()
+	app.deleteAccount(response, refused)
+	if body := response.Body.String(); !strings.Contains(body, `id="delete-account-form"`) || !strings.Contains(body, "invalid password") || len(response.Result().Cookies()) != 0 || len(signupFacts(t, store, auth.AccountDeletionRequested)) != 0 {
+		t.Fatalf("wrong password was not refused in the dialog: %s", body)
+	}
+	response = httptest.NewRecorder()
 	app.deleteAccount(response, request)
 	if response.Header().Get("Content-Type") != "text/event-stream" || !strings.Contains(response.Body.String(), "/account-deletion/") {
 		t.Fatalf("deletion request failed: %s", response.Body.String())

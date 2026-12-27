@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
@@ -15,6 +16,7 @@ import (
 const DatasetVersion = "1"
 const DemoPassword = "StarterDemo123!"
 const dataset = "starter-demo"
+const day = 24 * time.Hour
 
 type Store interface {
 	eventstore.SaverV2
@@ -63,8 +65,8 @@ func latest(ctx context.Context, s eventstore.LatestRetriever, criteria ...event
 	}
 	return eventstore.EventsFromLatest(result.Results), nil
 }
-func exact(ctx context.Context, s eventstore.LatestRetriever, kind, id string) (eventstore.ResolvedEvent, error) {
-	facts, err := latest(ctx, s, criterion(kind, "eventId", id))
+func exact(ctx context.Context, s eventstore.LatestRetriever, kind, idField, id string) (eventstore.ResolvedEvent, error) {
+	facts, err := latest(ctx, s, criterion(kind, idField, id))
 	if err != nil {
 		return eventstore.ResolvedEvent{}, err
 	}
@@ -83,14 +85,17 @@ func Seed(ctx context.Context, s Store, keys auth.SubjectPiiKeyPort) (Result, er
 		if err != nil {
 			return out, fmt.Errorf("seed %s: %w", spec.key, err)
 		}
+		pause(ctx, time.Hour)
 		if err := seedBio(ctx, s, keys, spec, &u); err != nil {
 			return out, fmt.Errorf("seed %s profile: %w", spec.key, err)
 		}
+		pause(ctx, day)
 		u.Todos, err = seedTodos(ctx, s, spec, u.ID)
 		if err != nil {
 			return out, fmt.Errorf("seed %s todos: %w", spec.key, err)
 		}
 		out.Users = append(out.Users, u)
+		pause(ctx, day)
 	}
 	return out, nil
 }
@@ -100,7 +105,7 @@ func seedBio(ctx context.Context, s Store, keys auth.SubjectPiiKeyReader, spec u
 		return err
 	}
 	if len(facts) == 0 {
-		if err := profile.UpdateProfileBioCommandHandler(ctx, profile.UpdateProfileBioCommand{UserID: u.ID, Bio: spec.bio, Metadata: metadata(spec.key, "profile-bio")}, s, s, keys); err != nil {
+		if _, err := profile.UpdateProfileBioCommandHandler(ctx, profile.UpdateProfileBioCommand{UserID: u.ID, Bio: spec.bio, Metadata: metadata(spec.key, "profile-bio")}, s, s, keys); err != nil {
 			return err
 		}
 		facts, err = latest(ctx, s, criterion(profile.ProfileBioUpdated, profile.ProfileUserIDField, u.ID))

@@ -10,6 +10,29 @@ import (
 	"database/sql"
 )
 
+const addAuthEventPosition = `-- name: AddAuthEventPosition :exec
+INSERT INTO auth_event_positions(row_key, commit_position, prepare_position, event_type)
+VALUES (?1, ?2, ?3, ?4)
+`
+
+type AddAuthEventPositionParams struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
+}
+
+// One row per applied occurrence; a repeated position is refused, never merged.
+func (q *Queries) AddAuthEventPosition(ctx context.Context, arg AddAuthEventPositionParams) error {
+	_, err := q.db.ExecContext(ctx, addAuthEventPosition,
+		arg.RowKey,
+		arg.CommitPosition,
+		arg.PreparePosition,
+		arg.EventType,
+	)
+	return err
+}
+
 const authCredentialOwner = `-- name: AuthCredentialOwner :one
 SELECT user_id
 FROM auth_account
@@ -24,21 +47,22 @@ func (q *Queries) AuthCredentialOwner(ctx context.Context, id string) (string, e
 }
 
 const authOccurrenceOwner = `-- name: AuthOccurrenceOwner :one
-SELECT id
-FROM auth_user
-WHERE json_type(event_positions, '$."' || ?1 || '"') IS NOT NULL
-UNION ALL
-SELECT user_id AS id
-FROM auth_erased_users
-WHERE json_type(event_positions, '$."' || ?1 || '"') IS NOT NULL
-LIMIT 1
+SELECT row_key
+FROM auth_event_positions
+WHERE commit_position = ?1
+  AND prepare_position = ?2
 `
 
-func (q *Queries) AuthOccurrenceOwner(ctx context.Context, occurrenceKey *string) (string, error) {
-	row := q.db.QueryRowContext(ctx, authOccurrenceOwner, occurrenceKey)
-	var id string
-	err := row.Scan(&id)
-	return id, err
+type AuthOccurrenceOwnerParams struct {
+	CommitPosition  int64 `json:"commit_position"`
+	PreparePosition int64 `json:"prepare_position"`
+}
+
+func (q *Queries) AuthOccurrenceOwner(ctx context.Context, arg AuthOccurrenceOwnerParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, authOccurrenceOwner, arg.CommitPosition, arg.PreparePosition)
+	var row_key string
+	err := row.Scan(&row_key)
+	return row_key, err
 }
 
 const authProjectionErased = `-- name: AuthProjectionErased :one
@@ -141,33 +165,14 @@ func (q *Queries) LoadAuthVerificationInput(ctx context.Context, id string) (Aut
 }
 
 const markAuthProjectionErased = `-- name: MarkAuthProjectionErased :exec
-INSERT INTO auth_erased_users(user_id, event_positions)
-VALUES (?1, coalesce((SELECT event_positions FROM auth_user WHERE id = ?1), '{}'))
-ON CONFLICT(user_id) DO UPDATE SET event_positions = json_patch(auth_erased_users.event_positions, excluded.event_positions)
+INSERT INTO auth_erased_users(user_id)
+VALUES (?1)
+ON CONFLICT(user_id) DO NOTHING
 `
 
 func (q *Queries) MarkAuthProjectionErased(ctx context.Context, userID string) error {
 	_, err := q.db.ExecContext(ctx, markAuthProjectionErased, userID)
 	return err
-}
-
-const recordErasedAuthOccurrence = `-- name: RecordErasedAuthOccurrence :execrows
-UPDATE auth_erased_users
-SET event_positions = json_patch(event_positions, ?1)
-WHERE user_id = ?2
-`
-
-type RecordErasedAuthOccurrenceParams struct {
-	EventPositions interface{} `json:"event_positions"`
-	UserID         string      `json:"user_id"`
-}
-
-func (q *Queries) RecordErasedAuthOccurrence(ctx context.Context, arg RecordErasedAuthOccurrenceParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, recordErasedAuthOccurrence, arg.EventPositions, arg.UserID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }
 
 const saveAuthCredential = `-- name: SaveAuthCredential :exec
@@ -196,16 +201,15 @@ func (q *Queries) SaveAuthCredential(ctx context.Context, arg SaveAuthCredential
 const saveAuthProjection = `-- name: SaveAuthProjection :exec
 INSERT INTO auth_user(id, user_registered_id, name, username, display_username, email, email_verified, image, bio,
                       header_image_url,
-                      email_verified_at, event_positions, last_event_commit_position, last_event_prepare_position)
+                      email_verified_at, last_event_commit_position, last_event_prepare_position)
 VALUES (?1, ?1, ?2, ?3, ?3, ?4, ?5, ?6, ?7, ?8,
-        ?9, ?10, ?11, ?12)
+        ?9, ?10, ?11)
 ON CONFLICT(id) DO UPDATE SET name=excluded.name,
                               email_verified=excluded.email_verified,
                               image=excluded.image,
                               bio=excluded.bio,
                               header_image_url=excluded.header_image_url,
                               email_verified_at=excluded.email_verified_at,
-                              event_positions=json_patch(auth_user.event_positions, excluded.event_positions),
                               last_event_commit_position=excluded.last_event_commit_position,
                               last_event_prepare_position=excluded.last_event_prepare_position
 `
@@ -220,7 +224,6 @@ type SaveAuthProjectionParams struct {
 	Bio                      string       `json:"bio"`
 	HeaderImageUrl           string       `json:"header_image_url"`
 	EmailVerifiedAt          sql.NullTime `json:"email_verified_at"`
-	EventPositions           []byte       `json:"event_positions"`
 	LastEventCommitPosition  *int64       `json:"last_event_commit_position"`
 	LastEventPreparePosition *int64       `json:"last_event_prepare_position"`
 }
@@ -236,7 +239,6 @@ func (q *Queries) SaveAuthProjection(ctx context.Context, arg SaveAuthProjection
 		arg.Bio,
 		arg.HeaderImageUrl,
 		arg.EmailVerifiedAt,
-		arg.EventPositions,
 		arg.LastEventCommitPosition,
 		arg.LastEventPreparePosition,
 	)

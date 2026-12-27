@@ -17,10 +17,10 @@ import (
 func TestBioUpdateRoundTripUnchangedAndClearing(t *testing.T) {
 	store, user, keys := profileFixture(t)
 	command := UpdateProfileBioCommand{UserID: user, Bio: "  Hello profile  "}
-	if err := UpdateProfileBioCommandHandler(t.Context(), command, store, store, keys); err != nil {
+	if _, err := UpdateProfileBioCommandHandler(t.Context(), command, store, store, keys); err != nil {
 		t.Fatal(err)
 	}
-	if err := UpdateProfileBioCommandHandler(t.Context(), command, store, store, keys); err != nil {
+	if _, err := UpdateProfileBioCommandHandler(t.Context(), command, store, store, keys); err != nil {
 		t.Fatal(err)
 	}
 	events := profileFacts(t, store)
@@ -39,7 +39,7 @@ func TestBioUpdateRoundTripUnchangedAndClearing(t *testing.T) {
 		t.Fatalf("decrypted bio=%q error=%v", value, err)
 	}
 	command.Bio = ""
-	if err := UpdateProfileBioCommandHandler(t.Context(), command, store, store, keys); err != nil {
+	if _, err := UpdateProfileBioCommandHandler(t.Context(), command, store, store, keys); err != nil {
 		t.Fatal(err)
 	}
 	events = profileFacts(t, store)
@@ -70,7 +70,7 @@ func TestBioUpdateRejectsTamperedEncryptedHistory(t *testing.T) {
 	if _, err := store.SaveEventsV2(t.Context(), []eventstore.DomainEvent{event}, nil); err != nil {
 		t.Fatal(err)
 	}
-	err = UpdateProfileBioCommandHandler(t.Context(), UpdateProfileBioCommand{UserID: user, Bio: "After"}, store, store, keys)
+	_, err = UpdateProfileBioCommandHandler(t.Context(), UpdateProfileBioCommand{UserID: user, Bio: "After"}, store, store, keys)
 	if err == nil {
 		t.Fatal("tampered bio accepted")
 	}
@@ -81,8 +81,12 @@ func TestBioUpdateRejectsTamperedEncryptedHistory(t *testing.T) {
 
 func TestBioUpdateRejectsConcurrentChange(t *testing.T) {
 	store, user, keys := profileFixture(t)
-	reader := &profileConcurrentBioReader{EmbeddedOrisun: store, t: t, user: user, keys: keys}
-	err := UpdateProfileBioCommandHandler(t.Context(), UpdateProfileBioCommand{UserID: user, Bio: "Stale"}, store, reader, keys)
+	reader := eventstoretest.AfterRead(t, store, nil, func() {
+		if _, err := UpdateProfileBioCommandHandler(t.Context(), UpdateProfileBioCommand{UserID: user, Bio: "Concurrent"}, store, store, keys); err != nil {
+			t.Fatal(err)
+		}
+	})
+	_, err := UpdateProfileBioCommandHandler(t.Context(), UpdateProfileBioCommand{UserID: user, Bio: "Stale"}, store, reader, keys)
 	if !errors.Is(err, eventstore.ErrConflict) {
 		t.Fatalf("stale update: %v", err)
 	}
@@ -91,25 +95,7 @@ func TestBioUpdateRejectsConcurrentChange(t *testing.T) {
 	}
 }
 
-type profileConcurrentBioReader struct {
-	*eventstore.EmbeddedOrisun
-	t    *testing.T
-	user string
-	keys *profileTestKeys
-}
-
-func (r *profileConcurrentBioReader) GetLatestByCriteria(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-	latest, err := r.EmbeddedOrisun.GetLatestByCriteria(ctx, criteria)
-	if err != nil {
-		return latest, err
-	}
-	if err := UpdateProfileBioCommandHandler(ctx, UpdateProfileBioCommand{UserID: r.user, Bio: "Concurrent"}, r.EmbeddedOrisun, r.EmbeddedOrisun, r.keys); err != nil {
-		r.t.Fatal(err)
-	}
-	return latest, nil
-}
-
-func profileFixture(t *testing.T) (*eventstore.EmbeddedOrisun, string, *profileTestKeys) {
+func profileFixture(t *testing.T) (*eventstore.BoundaryStore, string, *profileTestKeys) {
 	t.Helper()
 	key, err := protectedpii.GenerateSubjectDataKey()
 	if err != nil {
@@ -128,7 +114,7 @@ func profileFixture(t *testing.T) (*eventstore.EmbeddedOrisun, string, *profileT
 	}
 	return eventstoretest.New(t, root), id, keys
 }
-func profileFacts(t *testing.T, store *eventstore.EmbeddedOrisun) []eventstore.ResolvedEvent {
+func profileFacts(t *testing.T, store *eventstore.BoundaryStore) []eventstore.ResolvedEvent {
 	t.Helper()
 	query := eventstore.Query{}
 	for _, kind := range []string{ProfileBioUpdated, ProfileImageUploaded, ProfileHeaderImageUploaded} {

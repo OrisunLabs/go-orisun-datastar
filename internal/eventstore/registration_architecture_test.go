@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -46,12 +48,13 @@ func TestPasswordDomainHasNoResetWorkflowDependencies(t *testing.T) {
 
 func TestWorkflowReactionsInvokeOnlyTheirOwnCommand(t *testing.T) {
 	expected := map[string]string{
-		"../auth/registration_execution_event_handler.go":      "RegisterUserCommandHandler",
-		"../auth/registration_completion_event_handler.go":     "CompleteUserRegistrationCommandHandler",
-		"../auth/password_reset_execution_event_handler.go":    "SetPasswordCommandHandler",
-		"../auth/password_reset_completion_event_handler.go":   "CompletePasswordResetCommandHandler",
-		"../auth/account_deletion_event_handler.go":            "DeleteAccountCommandHandler",
-		"../auth/account_deletion_completion_event_handler.go": "CompleteAccountDeletionCommandHandler",
+		"../auth/registration_execution_event_handler.go":            "RegisterUserCommandHandler",
+		"../auth/registration_completion_event_handler.go":           "CompleteUserRegistrationCommandHandler",
+		"../auth/password_reset_execution_event_handler.go":          "SetPasswordCommandHandler",
+		"../auth/password_reset_completion_event_handler.go":         "CompletePasswordResetCommandHandler",
+		"../auth/account_deletion_event_handler.go":                  "DeleteAccountCommandHandler",
+		"../auth/account_deletion_completion_event_handler.go":       "CompleteAccountDeletionCommandHandler",
+		"../features/announcementchange/completion_event_handler.go": "CompleteAnnouncementChangeCommandHandler",
 	}
 	for path, command := range expected {
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
@@ -73,6 +76,63 @@ func TestWorkflowReactionsInvokeOnlyTheirOwnCommand(t *testing.T) {
 		if calls != 1 {
 			t.Errorf("%s has %d command calls; expected exactly one", path, calls)
 		}
+	}
+}
+
+// The record package must not learn how a change was proposed or approved.
+func TestAnnouncementRecordHasNoProcessDependencies(t *testing.T) {
+	paths, err := filepath.Glob("../features/announcement/*.go")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no announcement files: %v", err)
+	}
+	for _, path := range paths {
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(node ast.Node) bool {
+			switch node := node.(type) {
+			case *ast.Ident:
+				if strings.Contains(node.Name, "AnnouncementChange") {
+					t.Errorf("%s depends on process symbol %s", path, node.Name)
+				}
+			case *ast.BasicLit:
+				if strings.Contains(strings.ToLower(node.Value), "announcementchange") {
+					t.Errorf("%s names the process layer: %s", path, node.Value)
+				}
+			}
+			return true
+		})
+	}
+}
+
+// Only the completion reaction may report success, because it holds the stored
+// record fact. The execution reaction may only report that it was overtaken.
+func TestAnnouncementExecutionNeverCompletes(t *testing.T) {
+	path := "../features/announcementchange/execution_event_handler.go"
+	file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := map[string]int{}
+	ast.Inspect(file, func(node ast.Node) bool {
+		if call, ok := node.(*ast.CallExpr); ok {
+			name := ""
+			switch function := call.Fun.(type) {
+			case *ast.Ident:
+				name = function.Name
+			case *ast.SelectorExpr:
+				name = function.Sel.Name
+			}
+			if strings.HasSuffix(name, "CommandHandler") {
+				calls[name]++
+			}
+		}
+		return true
+	})
+	expected := map[string]int{"DefineAnnouncementCommandHandler": 1, "ReviseAnnouncementCommandHandler": 1, "RetireAnnouncementCommandHandler": 1, "FailAnnouncementChangeCommandHandler": 1}
+	if !maps.Equal(calls, expected) {
+		t.Fatalf("%s calls %v, want %v", path, calls, expected)
 	}
 }
 

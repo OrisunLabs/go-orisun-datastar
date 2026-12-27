@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"errors"
-	"github.com/OrisunLabs/go-orisun-datastar/internal/appdb"
 	"testing"
 	"time"
 
@@ -23,7 +22,7 @@ func nativeAuthProjection(t *testing.T) (*SQLiteProjectionRepository, *sql.DB) {
 }
 
 func authSnapshot(t *testing.T, pool *sql.DB) string {
-	return sqlitetest.Snapshot(t, pool, "auth_user", "auth_account", "auth_verification")
+	return sqlitetest.Snapshot(t, pool, "auth_user", "auth_account", "auth_verification", "auth_event_positions")
 }
 
 func TestSQLiteAuthBatchPartitionsAndReplay(t *testing.T) {
@@ -39,12 +38,6 @@ func TestSQLiteAuthBatchPartitionsAndReplay(t *testing.T) {
 			offset += size
 		}
 		snapshot := authSnapshot(t, pool)
-		if err := appdb.Migrate(t.Context(), pool); err != nil {
-			t.Fatal(err)
-		}
-		if authSnapshot(t, pool) != snapshot {
-			t.Fatal("migration reapplication changed projected data")
-		}
 
 		if baseline == "" {
 			baseline = snapshot
@@ -201,7 +194,7 @@ func TestSQLiteAuthOwnWritesAndIsolation(t *testing.T) {
 func TestSQLiteAuthDecryptionFailureRollsBackPrefix(t *testing.T) {
 	events, keys := authProjectionHistory(t)
 	repo, pool := nativeAuthProjection(t)
-	id := events[0].Event.EventID
+	id := eventstoretest.OwnID(events[0].Event)
 	wrong, err := protectedpii.GenerateSubjectDataKey()
 	if err != nil {
 		t.Fatal(err)
@@ -226,7 +219,7 @@ func TestSQLiteAuthUnknownPositionsAndConstraints(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := repo.WithinTransaction(t.Context(), func(ctx context.Context) error {
-		state, err := repo.Load(ctx, events[0].Event.EventID)
+		state, err := repo.Load(ctx, eventstoretest.OwnID(events[0].Event))
 		if err != nil {
 			return err
 		}

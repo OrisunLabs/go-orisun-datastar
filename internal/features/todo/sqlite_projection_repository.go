@@ -3,9 +3,7 @@ package todo
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"sync/atomic"
 	"time"
 
@@ -59,8 +57,7 @@ func (r *SQLiteProjectionRepository) FindProcessed(ctx context.Context, position
 	if err != nil {
 		return nil, err
 	}
-	key := fmt.Sprintf("%d/%d", position.Commit, position.Prepare)
-	row, err := query.FindProcessedTodoProjection(ctx, dbsql.FindProcessedTodoProjectionParams{CommitPosition: position.Commit, PreparePosition: position.Prepare, PositionKey: &key})
+	row, err := query.FindProcessedTodoProjection(ctx, dbsql.FindProcessedTodoProjectionParams{CommitPosition: position.Commit, PreparePosition: position.Prepare})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -104,11 +101,7 @@ func (r *SQLiteProjectionRepository) Save(ctx context.Context, state TodoProject
 	if state.TodoID != event.TodoID || state.UserID != event.UserID || state.Position != event.Position || event.EventType == "" || state.Position.Commit < 0 || state.Position.Prepare < 0 {
 		return eventstore.ErrInvalidEvent
 	}
-	receipt, err := json.Marshal(map[string]TodoProjectionReceipt{fmt.Sprintf("%d/%d", event.Position.Commit, event.Position.Prepare): {EventType: event.EventType, Position: event.Position}})
-	if err != nil {
-		return err
-	}
-	params := dbsql.SaveTodoProjectionParams{TodoID: state.TodoID, UserID: state.UserID, Title: state.Title, CreatedAt: todoProjectionTime(state.CreatedAt), UpdatedAt: todoProjectionTime(state.UpdatedAt), LastEventCommitPosition: state.Position.Commit, LastEventPreparePosition: state.Position.Prepare, EventPositions: receipt}
+	params := dbsql.SaveTodoProjectionParams{TodoID: state.TodoID, UserID: state.UserID, Title: state.Title, CreatedAt: todoProjectionTime(state.CreatedAt), UpdatedAt: todoProjectionTime(state.UpdatedAt), LastEventCommitPosition: state.Position.Commit, LastEventPreparePosition: state.Position.Prepare}
 	if state.DeletedAt != nil {
 		params.DeletedAt = todoProjectionTime(*state.DeletedAt)
 	}
@@ -129,7 +122,7 @@ func (r *SQLiteProjectionRepository) Save(ctx context.Context, state TodoProject
 	if count != 1 {
 		return eventstore.ErrConflict
 	}
-	return nil
+	return query.AddTodoEventPosition(ctx, dbsql.AddTodoEventPositionParams{RowKey: event.TodoID, CommitPosition: event.Position.Commit, PreparePosition: event.Position.Prepare, EventType: event.EventType})
 }
 func todoProjectionTime(value time.Time) sql.NullTime {
 	return sql.NullTime{Time: value, Valid: true}

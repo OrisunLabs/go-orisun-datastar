@@ -25,8 +25,8 @@ func NewAccountDeletionEventHandler(subscriber eventstore.Subscriber, checkpoint
 		Name:            AccountDeletionEventHandlerName,
 		Query:           accountDeletionEventHandlerQuery(),
 		Logger:          logger,
-		MaxEventRetries: -1,
-		HandleEvent:     handler.handle,
+		MaxBatchRetries: -1,
+		HandleEvents:    eventstore.HandleEach(handler.handle),
 	})
 	if err != nil {
 		return nil, err

@@ -2,13 +2,15 @@
 
 This document describes the starter’s command consistency, event-store adapter and testing contracts, together with existing patterns that require coordinated conversion. The implementations live in `internal/eventstore`, `internal/eventstoretest` and the owning auth, profile and todo slices.
 
+See [pattern backlog](pattern-backlog.md) for adopted infrastructure patterns and the remaining work.
+
 ## Command consistency
 
 Auth, profile and todo commands use `eventstore.SaverV2` and `SaveCommandEventsV2`. A `ConsistencyObservation` contains the exact query and position returned by one bounded authoritative read. Known criteria belong in one read; dependent criteria may require subsequent reads, all preserved independently in one atomic append. Collision guards include typed event criteria in an authoritative read; an empty result supplies its returned `NoEventPosition`, rather than an invented observation. Never merge observations into a maximum position or use repeated reads as a substitute for atomic checking.
 
 OTP validation demonstrates dependent discovery: read the pending registration and latest generated OTP together, then read validation for the discovered OTP. Both observations guard the append. A replacement OTP between reads or a competing validation before append must conflict. Command readers use `LatestRetriever`, which exposes no history scan. Orisun persists the write context, accessible via the occurrence’s `WriteID` and `GetWriteContext`. The application no longer builds `scope_event_ids` or passes fetched events to the saver.
 
-Envelope selectors use `eventstore.EventTypeField` and `eventId` in application queries. The adapter translates them to `__eventType` and `__eventId` for reads, writes, subscriptions and indexes. Domain payload fields retain their own names. Latest-result overlap is deduplicated by full stored position, preserving different occurrences even if they share an event UUID.
+The only envelope selector is `eventstore.EventTypeField`. The adapter translates it to `__eventType` for reads, writes, subscriptions and indexes. Domain payload fields retain their own names. Latest-result overlap is deduplicated by full stored position, preserving different occurrences even if they share an event UUID.
 
 ## Verification
 
@@ -101,7 +103,7 @@ Tests cover one- and multiple-item use through the same public handlers, creatio
 
 Todo projection interfaces and typed facts live in `internal/features/todo/contracts.go`; `project.go` owns the ordered occurrence loop and storage-independent transition rules. `sqlite_projection_repository.go` privately binds sqlc queries to the active owner transaction, rejects unbound/foreign/nested/expired contexts and commits once. Each occurrence reads replay evidence and current state, folds and persists its resulting state/occurrence before the next iteration. Notifications follow successful commit; replayed occurrences recover routing from stored evidence without decoding historical payloads again.
 
-The canonical fresh-install todo schema retains completion and reopening facts, derives `completed` from their full positions and keeps occurrence provenance in `event_positions`. State, the row watermark and each occurrence’s evidence are persisted atomically. Existing installations require an explicit read-model schema recreation/migration decision; no data reset was run. The default event-handler callback still supplies singleton deliveries; the projector also accepts ordered multi-occurrence batches and is tested for partition equivalence. Source ordering between calls remains the serial subscriber’s responsibility.
+The canonical fresh-install todo schema retains completion and reopening facts, derives `completed` from their full positions and keeps occurrence provenance in `todo_event_positions`. State, the row watermark and each occurrence’s evidence are persisted atomically. Migration `006_event_positions.sql` converts existing installations without a reset. The default event-handler callback still supplies singleton deliveries; the projector also accepts ordered multi-occurrence batches and is tested for partition equivalence. Source ordering between calls remains the serial subscriber’s responsibility.
 
 Native SQLite tests verify same-row read-after-write, batch/singleton/partition equivalence, retained lifecycle facts, full-position replay identity, rollback after a real constraint failure and owner transaction lifetime. Behavior tests verify post-commit publication and retry after notification failure without repeating effects. See [the self-contained contract and test instructions](todo-projection-transactions.md). The temporary SQLite test databases are separate from application and event databases. Auth projection transactions now follow the same owner boundary; see [auth projection transactions](auth-projection-transactions.md). Profile now uses the same transaction boundary; see [profile projection transactions](profile-projection-transactions.md). SSE lifecycle verification is covered by [the stream lifecycle checks](sse-lifecycle.md).
 

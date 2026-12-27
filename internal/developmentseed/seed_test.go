@@ -98,25 +98,20 @@ func TestSeedCreatesPublicHistoriesAndRerunsWithoutWrites(t *testing.T) {
 	}
 }
 
-type interruptStore struct {
-	Store
-	kind string
-}
-
-func (s interruptStore) SaveEventsV2(ctx context.Context, events []eventstore.DomainEvent, guards []eventstore.ConsistencyObservation) (eventstore.WriteResult, error) {
-	for _, e := range events {
-		if e.EventType == s.kind {
-			return eventstore.WriteResult{}, errors.New("interrupted seed")
-		}
-	}
-	return s.Store.SaveEventsV2(ctx, events, guards)
-}
 func TestSeedResumesIncompleteRegistrationAndTodoHistory(t *testing.T) {
 	for _, kind := range []string{auth.UserRegistered, todo.TodoReopened} {
 		t.Run(kind, func(t *testing.T) {
 			s := eventstoretest.New(t)
 			keys := memoryKeys{}
-			if _, err := Seed(t.Context(), interruptStore{s, kind}, keys); err == nil {
+			interrupted := &eventstoretest.Faults{BoundaryStore: s, OnSave: func(events []eventstore.DomainEvent) error {
+				for _, event := range events {
+					if event.EventType == kind {
+						return errors.New("interrupted seed")
+					}
+				}
+				return nil
+			}}
+			if _, err := Seed(t.Context(), interrupted, keys); err == nil {
 				t.Fatal("expected interruption")
 			}
 			before := allFacts(t, s)
@@ -126,7 +121,7 @@ func TestSeedResumesIncompleteRegistrationAndTodoHistory(t *testing.T) {
 			}
 			after := allFacts(t, s)
 			for i := range before {
-				if before[i].Event.EventID != after[i].Event.EventID {
+				if eventstoretest.OwnID(before[i].Event) != eventstoretest.OwnID(after[i].Event) {
 					t.Fatal("partial history replaced")
 				}
 			}
@@ -172,9 +167,9 @@ func TestSeedPreservesUserEditsAndMissingKeys(t *testing.T) {
 				// An effective deletion must also defeat a stale external key cache.
 				keys[u.ID] = retained
 			case "bio":
-				err = profile.UpdateProfileBioCommandHandler(t.Context(), profile.UpdateProfileBioCommand{UserID: u.ID, Bio: "My own biography"}, s, s, keys)
+				_, err = profile.UpdateProfileBioCommandHandler(t.Context(), profile.UpdateProfileBioCommand{UserID: u.ID, Bio: "My own biography"}, s, s, keys)
 			case "todo":
-				err = todo.RenameTodosCommandHandler(t.Context(), todo.RenameTodosCommand{UserID: u.ID, Operations: map[string]todo.TodoRename{u.Todos[0].ID: {EventID: uuidv7.NewString(), ExpectedTitle: u.Todos[0].Title, Title: "My own title"}}}, s, s)
+				err = todo.RenameTodosCommandHandler(t.Context(), todo.RenameTodosCommand{UserID: u.ID, Operations: map[string]todo.TodoRename{u.Todos[0].ID: {TodoRenamedID: uuidv7.NewString(), ExpectedTitle: u.Todos[0].Title, Title: "My own title"}}}, s, s)
 			case "missing key":
 				delete(keys, u.ID)
 			}

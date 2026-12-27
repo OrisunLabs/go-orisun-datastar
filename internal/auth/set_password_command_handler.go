@@ -2,8 +2,8 @@ package auth
 
 import (
 	"context"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"golang.org/x/crypto/bcrypt"
@@ -32,7 +32,7 @@ func SetPasswordCommandHandler(ctx context.Context, command SetPasswordCommand, 
 	if m.applied {
 		return nil
 	}
-	event, err := NewPasswordChangedEvent(command.PasswordChangedID, time.Now(), command.UserRegisteredID, command.PasswordHash, nil)
+	event, err := NewPasswordChangedEvent(command.PasswordChangedID, commandclock.Now(ctx), command.UserRegisteredID, command.PasswordHash, nil)
 	if err != nil {
 		return err
 	}
@@ -116,7 +116,7 @@ func setPasswordQuery(command SetPasswordCommand) eventstore.Query {
 	return eventstore.Query{Criteria: []eventstore.Criterion{
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: UserRegistered}, {Key: UserRegisteredIDField, Value: command.UserRegisteredID}}},
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeleted}, {Key: ScopeUserRegisteredIDField, Value: command.UserRegisteredID}}},
-		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}, {Key: "eventId", Value: command.PasswordChangedID}}},
+		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}, {Key: PasswordChangedIDField, Value: command.PasswordChangedID}}},
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}, {Key: ScopeUserRegisteredIDField, Value: command.UserRegisteredID}}},
 	}}
 }

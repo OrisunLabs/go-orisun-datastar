@@ -3,8 +3,8 @@ package auth
 import (
 	"context"
 	"errors"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
@@ -42,7 +42,7 @@ func ChangePasswordCommandHandler(ctx context.Context, command ChangePasswordCom
 	}
 
 	eventID := uuidv7.NewString()
-	event, err := NewPasswordChangedEvent(eventID, time.Now(), command.UserRegisteredID, string(newHash), nil)
+	event, err := NewPasswordChangedEvent(eventID, commandclock.Now(ctx), command.UserRegisteredID, string(newHash), nil)
 	if err != nil {
 		return err
 	}

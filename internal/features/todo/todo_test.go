@@ -17,7 +17,7 @@ func TestRenameTodoCommandSkipsUnchangedTitle(t *testing.T) {
 		mustTodoEvent(NewTodoCreatedEvent("019a0000-0000-7000-8000-000000000002", "019a0000-0000-7000-8000-000000000001", "Ship starter", time.Now(), nil)),
 	)
 
-	err := RenameTodosCommandHandler(context.Background(), RenameTodosCommand{UserID: "019a0000-0000-7000-8000-000000000001", Operations: map[string]TodoRename{"019a0000-0000-7000-8000-000000000002": {EventID: uuidv7.NewString(), Title: "  Ship starter  ", ExpectedTitle: "Ship starter"}}}, store, store)
+	err := RenameTodosCommandHandler(context.Background(), RenameTodosCommand{UserID: "019a0000-0000-7000-8000-000000000001", Operations: map[string]TodoRename{"019a0000-0000-7000-8000-000000000002": {TodoRenamedID: uuidv7.NewString(), Title: "  Ship starter  ", ExpectedTitle: "Ship starter"}}}, store, store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestBulkTodoActionsAppendExpectedEvents(t *testing.T) {
 	}
 }
 
-func countSaved(t *testing.T, store *eventstore.EmbeddedOrisun, eventType string) int {
+func countSaved(t *testing.T, store *eventstore.BoundaryStore, eventType string) int {
 	t.Helper()
 	events, err := store.GetEvents(t.Context(), eventstore.NoEventPosition, 100, eventstore.Forward, eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: eventType}}}}})
 	if err != nil {
@@ -73,7 +73,7 @@ func mustTodoEvent(event eventstore.DomainEvent, err error) eventstore.DomainEve
 	return event
 }
 
-func bulkTodoFixture(t *testing.T, completed bool) (*eventstore.EmbeddedOrisun, string, map[string]string) {
+func bulkTodoFixture(t *testing.T, completed bool) (*eventstore.BoundaryStore, string, map[string]string) {
 	t.Helper()
 	user := uuidv7.NewString()
 	operations := map[string]string{}
@@ -89,7 +89,7 @@ func bulkTodoFixture(t *testing.T, completed bool) (*eventstore.EmbeddedOrisun, 
 	return eventstoretest.New(t, events...), user, operations
 }
 
-func assertBulkWrite(t *testing.T, store *eventstore.EmbeddedOrisun, kind string, operations map[string]string) {
+func assertBulkWrite(t *testing.T, store *eventstore.BoundaryStore, kind string, operations map[string]string) {
 	t.Helper()
 	events, err := store.GetEvents(t.Context(), eventstore.NoEventPosition, 100, eventstore.Forward, eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: kind}}}}})
 	if err != nil {
@@ -102,7 +102,7 @@ func assertBulkWrite(t *testing.T, store *eventstore.EmbeddedOrisun, kind string
 		if err != nil {
 			t.Fatal(err)
 		}
-		if event.Event.EventID != operations[facts.todoID] {
+		if eventstoretest.OwnID(event.Event) != operations[facts.todoID] {
 			continue
 		}
 		if writeID == "" {
@@ -123,17 +123,4 @@ func assertBulkWrite(t *testing.T, store *eventstore.EmbeddedOrisun, kind string
 	if err != nil || len(context.Consistency) != 1 || len(context.Consistency[0].Query.Criteria) != 6*len(operations) {
 		t.Fatalf("batch observation=%#v error=%v", context, err)
 	}
-}
-
-type bulkChangeAfterRead struct {
-	*eventstore.EmbeddedOrisun
-	change func()
-}
-
-func (r *bulkChangeAfterRead) GetLatestByCriteria(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-	result, err := r.EmbeddedOrisun.GetLatestByCriteria(ctx, criteria)
-	if err == nil {
-		r.change()
-	}
-	return result, err
 }

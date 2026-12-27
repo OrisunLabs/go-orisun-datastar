@@ -5,17 +5,27 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"strconv"
 )
 
 var (
 	ErrNotFound     = errors.New("not found")
 	ErrConflict     = errors.New("event position conflict")
 	ErrInvalidEvent = errors.New("invalid event")
+	// ErrForeignEvent is a wiring mistake: a store was asked for an event type
+	// that its boundary's manifest does not list.
+	ErrForeignEvent = errors.New("event type belongs to another boundary")
 )
 
 type Position struct {
 	Commit  int64 `json:"commitPosition"`
 	Prepare int64 `json:"preparePosition"`
+}
+
+// Key identifies one stored occurrence within a source boundary, not a domain event ID.
+// Callers combining boundaries must namespace it by the immutable source boundary.
+func (p Position) Key() string {
+	return strconv.FormatInt(p.Commit, 10) + "/" + strconv.FormatInt(p.Prepare, 10)
 }
 
 var (
@@ -45,8 +55,11 @@ type Query struct {
 	Criteria []Criterion `json:"criteria"`
 }
 
+// DomainEvent is one fact to save, or as read. It has no identity of its own:
+// Orisun identifies an occurrence by its position and a save by its write ID. A
+// fact's identity is the <eventType>Id field of its data, read through the
+// decoder of its contract.
 type DomainEvent struct {
-	EventID   string         `json:"eventId"`
 	EventType string         `json:"eventType"`
 	Data      map[string]any `json:"data"`
 	Metadata  map[string]any `json:"metadata,omitempty"`
@@ -115,7 +128,9 @@ const (
 	Backward Direction = "backward"
 )
 
+// Checkpointer stores how far each handler got in one boundary.
 type Checkpointer interface {
+	Boundary() string
 	GetCheckpoint(ctx context.Context, name string) (Position, bool, error)
 	UpdateCheckpoint(ctx context.Context, name string, position Position) error
 }

@@ -65,7 +65,6 @@ func NewProfileBioUpdatedEvent(profileBioUpdatedID, bio string, updatedAt time.T
 		return eventstore.DomainEvent{}, err
 	}
 	event := eventstore.DomainEvent{
-		EventID:   profileBioUpdatedID,
 		EventType: ProfileBioUpdated,
 		Data: eventstore.MustData(ProfileBioUpdatedEvent{
 			ProfileBioUpdatedID: profileBioUpdatedID,
@@ -85,7 +84,6 @@ func NewProfileBioUpdatedEvent(profileBioUpdatedID, bio string, updatedAt time.T
 
 func NewProfileImageUploadedEvent(profileImageUploadedID, imageURL string, uploadedAt time.Time, userID string, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   profileImageUploadedID,
 		EventType: ProfileImageUploaded,
 		Data: eventstore.MustData(ProfileImageUploadedEvent{
 			ProfileImageUploadedID: profileImageUploadedID,
@@ -104,7 +102,6 @@ func NewProfileImageUploadedEvent(profileImageUploadedID, imageURL string, uploa
 
 func NewProfileHeaderImageUploadedEvent(profileHeaderImageUploadedID, imageURL string, uploadedAt time.Time, userID string, metadata map[string]any) (eventstore.DomainEvent, error) {
 	event := eventstore.DomainEvent{
-		EventID:   profileHeaderImageUploadedID,
 		EventType: ProfileHeaderImageUploaded,
 		Data: eventstore.MustData(ProfileHeaderImageUploadedEvent{
 			ProfileHeaderImageUploadedID: profileHeaderImageUploadedID,
@@ -130,7 +127,7 @@ func DecodeProfileBioUpdatedEvent(event eventstore.DomainEvent) (ProfileBioUpdat
 	if err := decodeProfilePayload(event, ProfileBioUpdated, &value); err != nil {
 		return value, err
 	}
-	if err := validateProfileIdentity(event, value.ProfileBioUpdatedID, value.UserID, value.UpdatedAt); err != nil {
+	if err := validateProfileIdentity(value.ProfileBioUpdatedID, value.UserID, value.UpdatedAt); err != nil {
 		return value, err
 	}
 	protected := value.Bio
@@ -147,7 +144,7 @@ func DecodeProfileImageUploadedEvent(event eventstore.DomainEvent) (ProfileImage
 	if err := decodeProfilePayload(event, ProfileImageUploaded, &value); err != nil {
 		return value, err
 	}
-	if err := validateProfileIdentity(event, value.ProfileImageUploadedID, value.UserID, value.UploadedAt); err != nil {
+	if err := validateProfileIdentity(value.ProfileImageUploadedID, value.UserID, value.UploadedAt); err != nil {
 		return value, err
 	}
 	return value, validateProfileImageURL(value.ImageURL)
@@ -157,7 +154,7 @@ func DecodeProfileHeaderImageUploadedEvent(event eventstore.DomainEvent) (Profil
 	if err := decodeProfilePayload(event, ProfileHeaderImageUploaded, &value); err != nil {
 		return value, err
 	}
-	if err := validateProfileIdentity(event, value.ProfileHeaderImageUploadedID, value.UserID, value.UploadedAt); err != nil {
+	if err := validateProfileIdentity(value.ProfileHeaderImageUploadedID, value.UserID, value.UploadedAt); err != nil {
 		return value, err
 	}
 	return value, validateProfileImageURL(value.ImageURL)
@@ -204,8 +201,8 @@ func validProfileID(value string) bool {
 	id, err := uuid.Parse(value)
 	return err == nil && id != uuid.Nil && id.String() == value
 }
-func validateProfileIdentity(event eventstore.DomainEvent, id, userID, instant string) error {
-	if event.EventID != id || !validProfileID(id) || !validProfileID(userID) {
+func validateProfileIdentity(id, userID, instant string) error {
+	if !validProfileID(id) || !validProfileID(userID) {
 		return fmt.Errorf("%w: invalid profile identity", eventstore.ErrInvalidEvent)
 	}
 	at, err := time.Parse(time.RFC3339Nano, instant)

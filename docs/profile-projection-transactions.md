@@ -4,7 +4,7 @@
 
 Each occurrence checks full-position replay evidence before decoding or key access, loads current state, folds its fields and saves state, watermark and evidence before the next occurrence. Later occurrences see earlier uncommitted writes. Failure rolls back the whole batch. Invalidation publishes only after commit and recovers routing from retained receipts on retry.
 
-The canonical fresh-install schema is `migrations/001_init.sql`. JSON evidence uses SQLite `json_patch` and exact `json_type` membership. Primary keys serve state loads; JSON membership remains unindexed. No receipt-only table or extra source watermark is introduced. A historical unseen occurrence retains evidence without replacing newer fields. Sparse field-update profiles and explicit bio clearing retain their existing behavior.
+The schema is `migrations/001_init.sql` plus the numbered files after it, each applied once. Occurrence evidence is one row per full position in `profile_event_positions`, found through a unique position index and deleted with its profile. `006_event_positions.sql` moves it there from the former JSON column, so existing databases need no reset. Primary keys serve state loads.
 
 Auth consumes profile events through its own owning projection. Account deletion removes the profile row and its evidence; permanent profile erasure is a separate conversion. This port preserves that policy.
 

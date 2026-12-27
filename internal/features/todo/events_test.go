@@ -34,7 +34,7 @@ func TestTodoCommandsRejectMalformedAuthority(t *testing.T) {
 			"null user":             func(data map[string]any) { data["userId"] = nil },
 			"registration ancestry": func(data map[string]any) { data["scopes"] = map[string]any{"userRegisteredId": user} },
 			"missing identity":      func(data map[string]any) { delete(data, contract.idField) },
-			"mismatched envelope":   func(data map[string]any) { data[contract.idField] = uuidv7.NewString() },
+			"noncanonical own ID":   func(data map[string]any) { data[contract.idField] = "01900000-0000-7000-8000-00000000000A" },
 			"invalid instant":       func(data map[string]any) { data[contract.timeField] = "yesterday" },
 			"offset instant":        func(data map[string]any) { data[contract.timeField] = "2026-10-26T10:00:00+01:00" },
 			"missing instant":       func(data map[string]any) { delete(data, contract.timeField) },
@@ -52,7 +52,12 @@ func TestTodoCommandsRejectMalformedAuthority(t *testing.T) {
 				if corrupt.EventType != TodoCreated {
 					events = append([]eventstore.DomainEvent{root}, events...)
 				}
-				store := eventstoretest.New(t, events...)
+				// The adapter refuses malformed scopes, so commands never read them.
+				refused := name == "legacy scope" || name == "null scopes"
+				store := eventstoretest.New(t)
+				if _, err := store.SaveEventsV2(t.Context(), events, nil); refused != errors.Is(err, eventstore.ErrInvalidEvent) || (!refused && err != nil) {
+					t.Fatalf("save malformed history: refused = %v, error = %v", refused, err)
+				}
 				if _, err := decodeTodoEvent(corrupt); !errors.Is(err, eventstore.ErrInvalidEvent) {
 					t.Fatalf("decoder accepted corrupt event: %v", err)
 				}
@@ -66,7 +71,7 @@ func TestTodoCommandsRejectMalformedAuthority(t *testing.T) {
 					identityField = TodoScopeIDKey
 					identityData = scopes
 				}
-				if corrupt.Data[TodoUserIDField] == user && identityData[identityField] == id {
+				if !refused && corrupt.Data[TodoUserIDField] == user && identityData[identityField] == id {
 					err := CompleteTodosCommandHandler(t.Context(), CompleteTodosCommand{UserID: user, Operations: map[string]string{id: uuidv7.NewString()}}, store, store)
 					if !errors.Is(err, eventstore.ErrInvalidEvent) {
 						t.Fatalf("got %v, want invalid event", err)
@@ -75,7 +80,7 @@ func TestTodoCommandsRejectMalformedAuthority(t *testing.T) {
 
 				// The same contract must fail before any projection write or publication.
 				handler := &TodoReadModelEventHandler{repository: &projectionTestRepository{}}
-				if err := handler.handle(t.Context(), eventstore.ResolvedEvent{Position: eventstore.Position{Commit: 1, Prepare: 1}, Event: corrupt}); !errors.Is(err, eventstore.ErrInvalidEvent) {
+				if err := handler.ProjectBatch(t.Context(), []eventstore.ResolvedEvent{{Position: eventstore.Position{Commit: 1, Prepare: 1}, Event: corrupt}}); !errors.Is(err, eventstore.ErrInvalidEvent) {
 					t.Fatalf("projection accepted malformed event: %v", err)
 				}
 			})
@@ -91,7 +96,7 @@ func TestTodoLifecycleUsesCanonicalEventContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = RenameTodosCommandHandler(t.Context(), RenameTodosCommand{UserID: user, Operations: map[string]TodoRename{createdID: {EventID: uuidv7.NewString(), Title: "Next title", ExpectedTitle: "First title"}}}, store, store); err != nil {
+	if err = RenameTodosCommandHandler(t.Context(), RenameTodosCommand{UserID: user, Operations: map[string]TodoRename{createdID: {TodoRenamedID: uuidv7.NewString(), Title: "Next title", ExpectedTitle: "First title"}}}, store, store); err != nil {
 		t.Fatal(err)
 	}
 	if err = CompleteTodosCommandHandler(t.Context(), CompleteTodosCommand{UserID: user, Operations: map[string]string{createdID: uuidv7.NewString()}}, store, store); err != nil {

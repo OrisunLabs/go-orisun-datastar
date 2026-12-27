@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 )
 
 func TestReopenTodosWritesOneBatch(t *testing.T) {
@@ -41,14 +42,14 @@ func TestReopenTodosRejectsStaleSelectionWithoutPartialEffects(t *testing.T) {
 
 func TestReopenTodosRejectsConcurrentDeletion(t *testing.T) {
 	store, user, operations := bulkTodoFixture(t, true)
-	reader := &bulkChangeAfterRead{EmbeddedOrisun: store, change: func() {
+	reader := eventstoretest.AfterRead(t, store, nil, func() {
 		for id := range operations {
 			if err := DeleteTodosCommandHandler(t.Context(), DeleteTodosCommand{UserID: user, Operations: map[string]string{id: uuidv7.NewString()}}, store, store); err != nil {
 				t.Fatal(err)
 			}
 			break
 		}
-	}}
+	})
 	err := ReopenTodosCommandHandler(t.Context(), ReopenTodosCommand{UserID: user, Operations: operations}, store, reader)
 	if !errors.Is(err, eventstore.ErrConflict) || countSaved(t, store, TodoReopened) != 0 {
 		t.Fatalf("partial concurrent reopen: %v", err)

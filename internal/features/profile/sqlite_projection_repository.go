@@ -3,9 +3,7 @@ package profile
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/dbsql"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"sync/atomic"
@@ -55,8 +53,7 @@ func (r *SQLiteProjectionRepository) FindProcessedProfile(ctx context.Context, p
 	if err != nil {
 		return "", err
 	}
-	key := fmt.Sprintf("%d/%d", p.Commit, p.Prepare)
-	id, err := q.FindProcessedProfile(ctx, &key)
+	id, err := q.FindProcessedProfile(ctx, dbsql.FindProcessedProfileParams{CommitPosition: p.Commit, PreparePosition: p.Prepare})
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -81,25 +78,15 @@ func (r *SQLiteProjectionRepository) SaveProfile(ctx context.Context, s ProfileS
 	if err != nil {
 		return err
 	}
-	if s.UserID == "" || s.Position.Commit < 0 || s.Position.Prepare < 0 || o.UserID != s.UserID || o.EventType == "" || profilePositionBefore(s.Position, o.Position) {
+	if s.UserID == "" || s.Position.Commit < 0 || s.Position.Prepare < 0 || o.Position.Commit < 0 || o.Position.Prepare < 0 || o.UserID != s.UserID || o.EventType == "" || profilePositionBefore(s.Position, o.Position) {
 		return errors.New("invalid profile occurrence")
 	}
-	receipt, err := profileReceiptJSON(o)
-	if err != nil {
-		return err
-	}
-	n, err := q.SaveProfileProjection(ctx, dbsql.SaveProfileProjectionParams{UserID: s.UserID, Name: s.Name, Username: s.Username, Email: s.Email, Bio: s.Bio, Image: s.ImageURL, HeaderImageUrl: s.HeaderImageURL, LastEventCommitPosition: s.Position.Commit, LastEventPreparePosition: s.Position.Prepare, EventPositions: receipt})
+	n, err := q.SaveProfileProjection(ctx, dbsql.SaveProfileProjectionParams{UserID: s.UserID, Name: s.Name, Username: s.Username, Email: s.Email, Bio: s.Bio, Image: s.ImageURL, HeaderImageUrl: s.HeaderImageURL, LastEventCommitPosition: s.Position.Commit, LastEventPreparePosition: s.Position.Prepare})
 	if err != nil {
 		return err
 	}
 	if n != 1 {
 		return eventstore.ErrConflict
 	}
-	return nil
-}
-func profileReceiptJSON(identity ProfileUpdateIdentity) ([]byte, error) {
-	if identity.Position.Commit < 0 || identity.Position.Prepare < 0 {
-		return nil, eventstore.ErrInvalidEvent
-	}
-	return json.Marshal(map[string]ProcessedEventReceipt{fmt.Sprintf("%d/%d", identity.Position.Commit, identity.Position.Prepare): {EventType: identity.EventType, Position: identity.Position}})
+	return q.AddProfileEventPosition(ctx, dbsql.AddProfileEventPositionParams{RowKey: o.UserID, CommitPosition: o.Position.Commit, PreparePosition: o.Position.Prepare, EventType: o.EventType})
 }

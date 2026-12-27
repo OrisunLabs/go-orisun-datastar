@@ -26,7 +26,7 @@ If a branch is already checked out in a separate worktree, use that worktree pat
 - Command-handler slices for business writes
 - sqlc-generated `database/sql` access using the pure Go SQLite driver
 - UUIDv7 identifiers for generated IDs
-- Authentication, sessions, email verification, password reset, profile editing, and todos
+- Authentication, sessions, email verification, password reset, profile editing, todos, and announcements that a second member approves
 - Local logged email sender for development and demos
 - Local filesystem upload storage served from `/static/uploads`
 - Tailwind v4 and DaisyUI compiled by `go tool gotailwind`
@@ -82,6 +82,7 @@ task templ        # generate *_templ.go files
 task sqlc         # generate database code
 task migrate      # run database migrations and exit
 task seed         # create demo data, wait for projections, and exit
+task reseed       # DELETE all local development data, then migrate and seed
 task test         # run Go tests
 task vet          # run go vet
 task build        # build ./cmd/server
@@ -96,8 +97,8 @@ The app has useful defaults. Override these environment variables when needed:
 | `PORT` | `3001` | HTTP server port |
 | `APP_URL` | `http://localhost:$PORT` | Base URL used in generated links |
 | `SQLITE_PATH` | `data/appdb.sqlite` | Application SQLite database |
-| `ORISUN_SQLITE_DIR` | `data/app-orisun` | Embedded Orisun SQLite directory |
-| `ORISUN_GENERAL_BOUNDARY` | `go_orisun_datastar` | Orisun boundary name |
+| `ORISUN_SQLITE_DIR` | `data/app-orisun` | Embedded Orisun SQLite directory; keep nothing else in it |
+| `ORISUN_GENERAL_BOUNDARY` | `go_orisun_datastar` | Name of the application event boundary; changing it starts an empty event log |
 | `UPLOAD_DIR` | `static/uploads` | Local upload destination |
 | `UPLOAD_BASE_URL` | `/static/uploads` | Public URL prefix for uploaded files |
 | `BETTER_AUTH_SECRET` | development secret | Session/auth secret |
@@ -139,9 +140,10 @@ Edit `src/input.css`; do not edit `static/style.css` directly. DaisyUI is loaded
 
 ## Generated Files
 
-The repository includes generated files so the app is easy to inspect and build:
+`internal/views/*_templ.go` files are generated from templ and are not in git. Every task that compiles Go generates them first; run `task templ` before using `go build`, `go test` or an editor in a fresh clone.
 
-- `internal/views/*_templ.go` from templ
+These generated files are committed:
+
 - `internal/dbsql/*.go` from sqlc
 - `static/style.css` from Tailwind/DaisyUI
 

@@ -3,8 +3,8 @@ package auth
 import (
 	"context"
 	"errors"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
@@ -40,7 +40,7 @@ func RequestAccountDeletionCommandHandler(ctx context.Context, command RequestAc
 	if err != nil {
 		return "", err
 	}
-	event, err := NewAccountDeletionRequestedEvent(requestID, time.Now(), command.AuthUserID, command.UserRegisteredID, operationID, nil)
+	event, err := NewAccountDeletionRequestedEvent(requestID, commandclock.Now(ctx), command.AuthUserID, command.UserRegisteredID, operationID, nil)
 	if err != nil {
 		return "", err
 	}
@@ -195,6 +195,6 @@ func requestAccountDeletionCollisionQuery(requestID, operationID string) eventst
 	return eventstore.Query{Criteria: []eventstore.Criterion{
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeletionRequested}, {Key: AccountDeletionRequestedIDField, Value: requestID}}},
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeletionRequested}, {Key: "operationId", Value: operationID}}},
-		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeleted}, {Key: "eventId", Value: operationID}}},
+		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeleted}, {Key: AccountDeletedIDField, Value: operationID}}},
 	}}
 }

@@ -45,7 +45,7 @@ func seedUser(ctx context.Context, s Store, keys auth.SubjectPiiKeyPort, spec us
 		if err != nil {
 			return User{}, err
 		}
-		fact, err := exact(ctx, s, auth.UserRegistrationStarted, result.UserRegistrationStartedID)
+		fact, err := exact(ctx, s, auth.UserRegistrationStarted, auth.UserRegistrationStartedIDField, result.UserRegistrationStartedID)
 		if err != nil {
 			return User{}, err
 		}

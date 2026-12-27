@@ -10,6 +10,29 @@ import (
 	"database/sql"
 )
 
+const addTodoEventPosition = `-- name: AddTodoEventPosition :exec
+INSERT INTO todo_event_positions(row_key, commit_position, prepare_position, event_type)
+VALUES (?1, ?2, ?3, ?4)
+`
+
+type AddTodoEventPositionParams struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
+}
+
+// One row per applied occurrence; a repeated position is refused, never merged.
+func (q *Queries) AddTodoEventPosition(ctx context.Context, arg AddTodoEventPositionParams) error {
+	_, err := q.db.ExecContext(ctx, addTodoEventPosition,
+		arg.RowKey,
+		arg.CommitPosition,
+		arg.PreparePosition,
+		arg.EventType,
+	)
+	return err
+}
+
 const deleteTodosByUserID = `-- name: DeleteTodosByUserID :exec
 DELETE FROM todo_items
 WHERE user_id = ?1
@@ -21,16 +44,16 @@ func (q *Queries) DeleteTodosByUserID(ctx context.Context, userID string) error 
 }
 
 const findProcessedTodoProjection = `-- name: FindProcessedTodoProjection :one
-SELECT todo_id,user_id FROM todo_items
-WHERE (last_event_commit_position,last_event_prepare_position) >= (?1,?2)
-  AND json_type(event_positions, '$."' || ?3 || '"') IS NOT NULL
-LIMIT 1
+SELECT t.todo_id, t.user_id
+FROM todo_event_positions p
+         JOIN todo_items t ON t.todo_id = p.row_key
+WHERE p.commit_position = ?1
+  AND p.prepare_position = ?2
 `
 
 type FindProcessedTodoProjectionParams struct {
-	CommitPosition  int64   `json:"commit_position"`
-	PreparePosition int64   `json:"prepare_position"`
-	PositionKey     *string `json:"position_key"`
+	CommitPosition  int64 `json:"commit_position"`
+	PreparePosition int64 `json:"prepare_position"`
 }
 
 type FindProcessedTodoProjectionRow struct {
@@ -39,7 +62,7 @@ type FindProcessedTodoProjectionRow struct {
 }
 
 func (q *Queries) FindProcessedTodoProjection(ctx context.Context, arg FindProcessedTodoProjectionParams) (FindProcessedTodoProjectionRow, error) {
-	row := q.db.QueryRowContext(ctx, findProcessedTodoProjection, arg.CommitPosition, arg.PreparePosition, arg.PositionKey)
+	row := q.db.QueryRowContext(ctx, findProcessedTodoProjection, arg.CommitPosition, arg.PreparePosition)
 	var i FindProcessedTodoProjectionRow
 	err := row.Scan(&i.TodoID, &i.UserID)
 	return i, err
@@ -138,21 +161,28 @@ func (q *Queries) LoadTodoProjection(ctx context.Context, todoID string) (LoadTo
 }
 
 const saveTodoProjection = `-- name: SaveTodoProjection :execrows
-INSERT INTO todo_items(todo_id,user_id,title,created_at,updated_at,deleted_at,
- completed_at,completed_commit_position,completed_prepare_position,
- reopened_at,reopened_commit_position,reopened_prepare_position,
- last_event_commit_position,last_event_prepare_position,event_positions)
-VALUES (?1,?2,?3,?4,?5,?6,
- ?7,?8,?9,
- ?10,?11,?12,
- ?13,?14,?15)
-ON CONFLICT (todo_id) DO UPDATE SET
- user_id=excluded.user_id,title=excluded.title,updated_at=excluded.updated_at,deleted_at=excluded.deleted_at,
- completed_at=excluded.completed_at,completed_commit_position=excluded.completed_commit_position,completed_prepare_position=excluded.completed_prepare_position,
- reopened_at=excluded.reopened_at,reopened_commit_position=excluded.reopened_commit_position,reopened_prepare_position=excluded.reopened_prepare_position,
- last_event_commit_position=excluded.last_event_commit_position,last_event_prepare_position=excluded.last_event_prepare_position,
- event_positions=json_patch(todo_items.event_positions, excluded.event_positions)
-WHERE (todo_items.last_event_commit_position,todo_items.last_event_prepare_position) < (excluded.last_event_commit_position,excluded.last_event_prepare_position)
+INSERT INTO todo_items(todo_id, user_id, title, created_at, updated_at, deleted_at,
+                       completed_at, completed_commit_position, completed_prepare_position,
+                       reopened_at, reopened_commit_position, reopened_prepare_position,
+                       last_event_commit_position, last_event_prepare_position)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+        ?7, ?8, ?9,
+        ?10, ?11, ?12,
+        ?13, ?14)
+ON CONFLICT (todo_id) DO UPDATE SET user_id=excluded.user_id,
+                                    title=excluded.title,
+                                    updated_at=excluded.updated_at,
+                                    deleted_at=excluded.deleted_at,
+                                    completed_at=excluded.completed_at,
+                                    completed_commit_position=excluded.completed_commit_position,
+                                    completed_prepare_position=excluded.completed_prepare_position,
+                                    reopened_at=excluded.reopened_at,
+                                    reopened_commit_position=excluded.reopened_commit_position,
+                                    reopened_prepare_position=excluded.reopened_prepare_position,
+                                    last_event_commit_position=excluded.last_event_commit_position,
+                                    last_event_prepare_position=excluded.last_event_prepare_position
+WHERE (todo_items.last_event_commit_position, todo_items.last_event_prepare_position) <
+      (excluded.last_event_commit_position, excluded.last_event_prepare_position)
 `
 
 type SaveTodoProjectionParams struct {
@@ -170,7 +200,6 @@ type SaveTodoProjectionParams struct {
 	ReopenedPreparePosition  *int64       `json:"reopened_prepare_position"`
 	LastEventCommitPosition  int64        `json:"last_event_commit_position"`
 	LastEventPreparePosition int64        `json:"last_event_prepare_position"`
-	EventPositions           []byte       `json:"event_positions"`
 }
 
 func (q *Queries) SaveTodoProjection(ctx context.Context, arg SaveTodoProjectionParams) (int64, error) {
@@ -189,7 +218,6 @@ func (q *Queries) SaveTodoProjection(ctx context.Context, arg SaveTodoProjection
 		arg.ReopenedPreparePosition,
 		arg.LastEventCommitPosition,
 		arg.LastEventPreparePosition,
-		arg.EventPositions,
 	)
 	if err != nil {
 		return 0, err

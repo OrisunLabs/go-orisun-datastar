@@ -41,17 +41,17 @@ func TestCreateTodosRejectsConflictingIdentityWithoutPartialCreation(t *testing.
 func TestCreateTodosRejectsConcurrentCollisionAsOneBatch(t *testing.T) {
 	store := eventstoretest.New(t)
 	user, id := uuidv7.NewString(), uuidv7.NewString()
-	reader := &bulkChangeAfterRead{EmbeddedOrisun: store, change: func() {
+	reader := eventstoretest.AfterRead(t, store, nil, func() {
 		if err := CreateTodosCommandHandler(t.Context(), CreateTodosCommand{UserID: user, Titles: map[string]string{id: "Concurrent"}}, store, store); err != nil {
 			t.Fatal(err)
 		}
-	}}
+	})
 	err := CreateTodosCommandHandler(t.Context(), CreateTodosCommand{UserID: user, Titles: map[string]string{id: "Outer", uuidv7.NewString(): "Sibling"}}, store, reader)
 	if !errors.Is(err, eventstore.ErrConflict) || len(createdTodoFacts(t, store)) != 1 {
 		t.Fatalf("partial concurrent creation: %v", err)
 	}
 }
-func createdTodoFacts(t *testing.T, store *eventstore.EmbeddedOrisun) []eventstore.ResolvedEvent {
+func createdTodoFacts(t *testing.T, store *eventstore.BoundaryStore) []eventstore.ResolvedEvent {
 	t.Helper()
 	events, err := store.GetEvents(t.Context(), eventstore.NoEventPosition, 100, eventstore.Forward, eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: TodoCreated}}}}})
 	if err != nil {

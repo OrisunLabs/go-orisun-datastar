@@ -8,6 +8,55 @@ import (
 	"database/sql"
 )
 
+type AnnouncementChangeEventPosition struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
+}
+
+type AnnouncementChangeItem struct {
+	ChangeID                 string       `json:"change_id"`
+	Kind                     string       `json:"kind"`
+	AnnouncementID           *string      `json:"announcement_id"`
+	BaseRevisionID           *string      `json:"base_revision_id"`
+	Title                    *string      `json:"title"`
+	Body                     *string      `json:"body"`
+	Reason                   *string      `json:"reason"`
+	ProposedBy               string       `json:"proposed_by"`
+	ProposedAt               sql.NullTime `json:"proposed_at"`
+	ApprovedBy               *string      `json:"approved_by"`
+	ApprovedAt               sql.NullTime `json:"approved_at"`
+	RejectedBy               *string      `json:"rejected_by"`
+	RejectedAt               sql.NullTime `json:"rejected_at"`
+	RejectionReason          *string      `json:"rejection_reason"`
+	CompletedAt              sql.NullTime `json:"completed_at"`
+	FailedAt                 sql.NullTime `json:"failed_at"`
+	LastEventCommitPosition  int64        `json:"last_event_commit_position"`
+	LastEventPreparePosition int64        `json:"last_event_prepare_position"`
+	Status                   string       `json:"status"`
+}
+
+type AnnouncementEventPosition struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
+}
+
+type AnnouncementItem struct {
+	AnnouncementID           string       `json:"announcement_id"`
+	Title                    string       `json:"title"`
+	Body                     string       `json:"body"`
+	RevisionID               *string      `json:"revision_id"`
+	DefinedBy                string       `json:"defined_by"`
+	DefinedAt                sql.NullTime `json:"defined_at"`
+	UpdatedAt                sql.NullTime `json:"updated_at"`
+	RetiredAt                sql.NullTime `json:"retired_at"`
+	LastEventCommitPosition  int64        `json:"last_event_commit_position"`
+	LastEventPreparePosition int64        `json:"last_event_prepare_position"`
+}
+
 type AuthAccount struct {
 	ID                    string       `json:"id"`
 	AccountID             string       `json:"account_id"`
@@ -25,8 +74,14 @@ type AuthAccount struct {
 }
 
 type AuthErasedUser struct {
-	UserID         string `json:"user_id"`
-	EventPositions []byte `json:"event_positions"`
+	UserID string `json:"user_id"`
+}
+
+type AuthEventPosition struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
 }
 
 type AuthSession struct {
@@ -59,7 +114,6 @@ type AuthUser struct {
 	EmailVerifiedAt          sql.NullTime `json:"email_verified_at"`
 	LastEventCommitPosition  *int64       `json:"last_event_commit_position"`
 	LastEventPreparePosition *int64       `json:"last_event_prepare_position"`
-	EventPositions           []byte       `json:"event_positions"`
 	Bio                      string       `json:"bio"`
 	HeaderImageUrl           string       `json:"header_image_url"`
 }
@@ -73,9 +127,15 @@ type AuthVerification struct {
 	UpdatedAt  sql.NullTime `json:"updated_at"`
 }
 
+type ProfileEventPosition struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
+}
+
 type ProfileStat struct {
 	UserID                   string       `json:"user_id"`
-	EventPositions           []byte       `json:"event_positions"`
 	Name                     *string      `json:"name"`
 	Username                 *string      `json:"username"`
 	Email                    *string      `json:"email"`
@@ -90,6 +150,7 @@ type ProfileStat struct {
 
 type ProjectorCheckpoint struct {
 	ID              string       `json:"id"`
+	Boundary        string       `json:"boundary"`
 	Name            string       `json:"name"`
 	CommitPosition  int64        `json:"commit_position"`
 	PreparePosition int64        `json:"prepare_position"`
@@ -103,6 +164,13 @@ type SubjectPiiKey struct {
 	KeyVersion       string       `json:"key_version"`
 	CreatedAt        sql.NullTime `json:"created_at"`
 	UpdatedAt        sql.NullTime `json:"updated_at"`
+}
+
+type TodoEventPosition struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
 }
 
 type TodoItem struct {
@@ -119,7 +187,6 @@ type TodoItem struct {
 	DeletedAt                sql.NullTime `json:"deleted_at"`
 	LastEventCommitPosition  int64        `json:"last_event_commit_position"`
 	LastEventPreparePosition int64        `json:"last_event_prepare_position"`
-	EventPositions           []byte       `json:"event_positions"`
 	CreatedAt                sql.NullTime `json:"created_at"`
 	UpdatedAt                sql.NullTime `json:"updated_at"`
 }

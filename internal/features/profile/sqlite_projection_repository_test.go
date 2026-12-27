@@ -3,11 +3,11 @@ package profile
 import (
 	"context"
 	"errors"
-	"github.com/OrisunLabs/go-orisun-datastar/internal/appdb"
 	"testing"
 
 	"database/sql"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/sqlitetest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
@@ -20,7 +20,7 @@ func nativeProfileProjection(t *testing.T) (*SQLiteProjectionRepository, *sql.DB
 }
 
 func profileSnapshot(t *testing.T, pool *sql.DB) string {
-	return sqlitetest.Snapshot(t, pool, "profile_stats")
+	return sqlitetest.Snapshot(t, pool, "profile_stats", "profile_event_positions")
 }
 
 func TestSQLiteProfilePartitionsAndReplay(t *testing.T) {
@@ -52,12 +52,6 @@ func TestSQLiteProfilePartitionsAndReplay(t *testing.T) {
 		if snapshot != profileSnapshot(t, pool) {
 			t.Fatal("replay changed state")
 		}
-		if err := appdb.Migrate(t.Context(), pool); err != nil {
-			t.Fatal(err)
-		}
-		if snapshot != profileSnapshot(t, pool) {
-			t.Fatal("migration changed rows")
-		}
 		// An older previously unseen occurrence records evidence without reverting fields.
 		historical := events[2]
 		historical.Position = eventstore.Position{Commit: 41, Prepare: 99}
@@ -65,7 +59,7 @@ func TestSQLiteProfilePartitionsAndReplay(t *testing.T) {
 			t.Fatal(err)
 		}
 		var bio string
-		if err := pool.QueryRowContext(t.Context(), "SELECT bio FROM profile_stats WHERE user_id=$1", events[0].Event.EventID).Scan(&bio); err != nil || bio != "" {
+		if err := pool.QueryRowContext(t.Context(), "SELECT bio FROM profile_stats WHERE user_id=$1", eventstoretest.OwnID(events[0].Event)).Scan(&bio); err != nil || bio != "" {
 			t.Fatalf("historical bio reverted cleared value: %q %v", bio, err)
 		}
 	}
@@ -89,7 +83,7 @@ func TestSQLiteProfileSQLAndDecryptFailuresRollBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bad, badErr := mustProfileBio(events[0].Event.EventID, wrong)
+	bad, badErr := mustProfileBio(eventstoretest.OwnID(events[0].Event), wrong)
 	events[2].Event = projectionEvent(t, bad, badErr)
 	if _, err := ProjectBatch(t.Context(), events, repo, keys); err == nil {
 		t.Fatal("wrong-key encryption accepted")

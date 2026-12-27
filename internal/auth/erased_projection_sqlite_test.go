@@ -113,7 +113,7 @@ func TestSQLiteErasedAuthSkipsDelayedEventsAndContinuesOtherUsers(t *testing.T) 
 func TestSQLiteAuthErasureAndProjectionShareLockAndRollback(t *testing.T) {
 	repo, pool := nativeAuthProjection(t)
 	history, keys := authProjectionHistory(t)
-	user := history[0].Event.EventID
+	user := eventstoretest.OwnID(history[0].Event)
 	if err := ProjectBatch(t.Context(), history[:1], repo, keys, ProfileSource{}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +180,7 @@ func TestSQLiteAuthErasureAndProjectionShareLockAndRollback(t *testing.T) {
 func TestSQLiteAuthErasureBeforeRegistrationAndSkippedReceiptRollback(t *testing.T) {
 	repo, pool := nativeAuthProjection(t)
 	history, _ := authProjectionHistory(t)
-	user := history[0].Event.EventID
+	user := eventstoretest.OwnID(history[0].Event)
 	if err := NewAccountDataDeletionStore(pool, nil).DeleteAccountData(t.Context(), user); err != nil {
 		t.Fatal(err)
 	}

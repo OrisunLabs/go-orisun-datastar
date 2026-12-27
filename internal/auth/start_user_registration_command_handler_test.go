@@ -24,7 +24,7 @@ func startCandidateIDs(t *testing.T, criteria []eventstore.Criterion) (string, s
 			if tag.Key == eventstore.EventTypeField {
 				kind = tag.Value
 			}
-			if tag.Key == "eventId" {
+			if tag.Key == UserRegistrationStartedIDField || tag.Key == UserRegisteredIDField {
 				id = tag.Value
 			}
 		}
@@ -86,10 +86,7 @@ func TestRegistrationStartPersistsItsActualCombinedObservation(t *testing.T) {
 	if result.UserRegistrationStartedID != registrationID || result.UserID != userID {
 		t.Fatal("saved identities differ from observed collision inventory")
 	}
-	writeContext, err := store.GetWriteContext(t.Context(), facts[0].WriteID)
-	if err != nil || len(writeContext.Consistency) != 1 || !equalObservations(writeContext.Consistency, []eventstore.ConsistencyObservation{observed}) {
-		t.Fatalf("persisted consistency differs from actual read: %+v %v", writeContext, err)
-	}
+	eventstoretest.AssertConsistency(t, store, facts[0].WriteID, []eventstore.ConsistencyObservation{observed})
 }
 func TestRegistrationStartRejectsExistingCollisionsBeforeKeyCreation(t *testing.T) {
 	for _, kind := range []string{"pending identity", "accepted user identity", "planned user identity"} {

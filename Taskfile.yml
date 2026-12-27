@@ -27,22 +27,30 @@ tasks:
       - go vet ./...
 
   migrate:
+    deps: [templ]
     cmds:
       - go run ./cmd/server -migrate-only
 
   seed:
+    deps: [templ]
     cmds:
       - go run ./cmd/server -seed-only
 
+  reseed:
+    desc: Delete all data in the local development database, then migrate and seed it
+    prompt: This deletes every account, event and read model in your development database. Continue?
+    deps: [templ]
+    cmds:
+      - go run ./cmd/server -reseed-development
+
   reset-read-models:
+    deps: [templ]
     cmds:
       - go run ./cmd/server -reset-read-models
 
+  # Always runs: the output is not in git, so a checkout can remove it while the
+  # sources stay the same.
   templ:
-    sources:
-      - "**/*.templ"
-    generates:
-      - "**/*_templ.go"
     cmds:
       - go tool templ generate
 

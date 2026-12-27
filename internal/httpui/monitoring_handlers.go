@@ -55,9 +55,9 @@ func opsSnapshot() views.OpsDashboardSnapshot {
 	snapshot := views.OpsDashboardSnapshot{Handlers: make([]views.OpsEventHandlerMetric, 0, len(raw.Handlers))}
 	for _, handler := range raw.Handlers {
 		snapshot.Handlers = append(snapshot.Handlers, views.OpsEventHandlerMetric{
+			Boundary:             handler.Boundary,
 			Name:                 handler.Name,
 			Running:              handler.Running,
-			LastEventID:          handler.LastEventID,
 			LastEventType:        handler.LastEventType,
 			LastCommitPosition:   handler.LastCommitPosition,
 			LastCheckpointCommit: handler.LastCheckpointCommit,

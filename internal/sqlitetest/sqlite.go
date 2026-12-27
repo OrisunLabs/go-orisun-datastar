@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/appdb"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -23,12 +25,13 @@ func New(t testing.TB) *sql.DB {
 }
 
 // Snapshot compares complete persisted state while excluding local write clocks.
+// It is "[]" when all the tables are empty.
 func Snapshot(t testing.TB, db *sql.DB, tables ...string) string {
 	t.Helper()
-	out := map[string]any{}
+	out, stored := map[string]any{}, 0
 	for _, table := range tables {
 		// Names originate only from test literals, never application input.
-		rows, err := db.QueryContext(t.Context(), "SELECT * FROM "+table+" ORDER BY 1")
+		rows, err := db.QueryContext(t.Context(), "SELECT * FROM "+table)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,12 +70,22 @@ func Snapshot(t testing.TB, db *sql.DB, tables ...string) string {
 			t.Fatal(err)
 		}
 		rows.Close()
+		slices.SortFunc(values, func(a, b map[string]any) int { return strings.Compare(encode(t, a), encode(t, b)) })
+		stored += len(values)
 		out[table] = values
+	}
+	if stored == 0 {
+		return "[]"
 	}
 	var value any = out
 	if len(tables) == 1 {
 		value = out[tables[0]]
 	}
+	return encode(t, value)
+}
+
+func encode(t testing.TB, value any) string {
+	t.Helper()
 	data, err := json.Marshal(value)
 	if err != nil {
 		t.Fatal(err)

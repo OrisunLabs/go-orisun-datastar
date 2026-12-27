@@ -15,7 +15,7 @@ type TodoReadModelEventHandler struct {
 
 func NewTodoReadModelEventHandler(subscriber eventstore.Subscriber, checkpointer eventstore.Checkpointer, repository ProjectionRepository, publisher eventstore.Publisher, logger *slog.Logger) (*TodoReadModelEventHandler, error) {
 	handler := &TodoReadModelEventHandler{repository: repository, publisher: publisher}
-	global, err := eventstore.NewGlobalEventHandler(eventstore.GlobalEventHandlerConfig{Subscriber: subscriber, Checkpointer: checkpointer, Name: TodoReadModelEventHandlerName, Query: TodoReadModelEventHandlerQuery(), Logger: logger, MaxEventRetries: -1, HandleEvent: handler.handle})
+	global, err := eventstore.NewGlobalEventHandler(eventstore.GlobalEventHandlerConfig{Subscriber: subscriber, Checkpointer: checkpointer, Name: TodoReadModelEventHandlerName, Query: TodoReadModelEventHandlerQuery(), Logger: logger, MaxBatchRetries: -1, HandleEvents: handler.ProjectBatch})
 	if err != nil {
 		return nil, err
 	}
@@ -32,9 +32,6 @@ func TodoReadModelEventHandlerQuery() eventstore.Query {
 		criteria = append(criteria, eventstore.Criterion{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: kind}}})
 	}
 	return eventstore.Query{Criteria: criteria}
-}
-func (h *TodoReadModelEventHandler) handle(ctx context.Context, event eventstore.ResolvedEvent) error {
-	return h.ProjectBatch(ctx, []eventstore.ResolvedEvent{event})
 }
 func (h *TodoReadModelEventHandler) ProjectBatch(ctx context.Context, events []eventstore.ResolvedEvent) error {
 	users, err := ProjectBatch(ctx, events, h.repository)

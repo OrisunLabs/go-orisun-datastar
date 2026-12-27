@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
@@ -19,8 +19,10 @@ type UpdateUserNameCommand struct {
 }
 
 type UpdateUserNameResult struct {
-	Name    string
-	Skipped bool
+	Name string
+	// Position is where the change was stored; unset when Skipped.
+	Position eventstore.Position
+	Skipped  bool
 }
 
 func UpdateUserNameCommandHandler(ctx context.Context, command UpdateUserNameCommand, saver eventstore.SaverV2, retriever eventstore.LatestRetriever, keys SubjectPiiKeyReader) (UpdateUserNameResult, error) {
@@ -35,14 +37,15 @@ func UpdateUserNameCommandHandler(ctx context.Context, command UpdateUserNameCom
 		return UpdateUserNameResult{Name: model.nextName, Skipped: true}, nil
 	}
 	eventID := uuidv7.NewString()
-	event, err := NewUserNameChangedEvent(eventID, model.nextName, time.Now(), command.UserRegisteredID, model.subjectKey, nil)
+	event, err := NewUserNameChangedEvent(eventID, model.nextName, commandclock.Now(ctx), command.UserRegisteredID, model.subjectKey, nil)
 	if err != nil {
 		return UpdateUserNameResult{}, err
 	}
-	if _, err := eventstore.SaveCommandEventsV2(ctx, saver, command.Metadata, []eventstore.DomainEvent{event}, []eventstore.ConsistencyObservation{{Query: model.query, Position: model.position}}); err != nil {
+	saved, err := eventstore.SaveCommandEventsV2(ctx, saver, command.Metadata, []eventstore.DomainEvent{event}, []eventstore.ConsistencyObservation{{Query: model.query, Position: model.position}})
+	if err != nil {
 		return UpdateUserNameResult{}, err
 	}
-	return UpdateUserNameResult{Name: model.nextName}, nil
+	return UpdateUserNameResult{Name: model.nextName, Position: saved.Position}, nil
 }
 
 type updateUserNameContext struct {

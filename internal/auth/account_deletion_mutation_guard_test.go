@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -90,19 +89,11 @@ func TestRemainingAuthMutationsConflictWithConcurrentDeletion(t *testing.T) {
 		t.Run(intent, func(t *testing.T) {
 			root, keys := nameCommandFixture(t, "Alice", "Example")
 			store := eventstoretest.New(t, root)
-			read := false
-			retriever := resetLatestFunc(func(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-				if read {
-					t.Fatal("authority reloaded instead of guarding original read")
-				}
-				read = true
-				latest, err := store.GetLatestByCriteria(ctx, criteria)
-				if err != nil {
-					return latest, err
-				}
+			retriever := eventstoretest.AfterRead(t, store, nil, func() {
 				deleted := mustAuthEvent(NewAccountDeletedEvent(uuidv7.NewString(), time.Now(), keys.owner, keys.owner, nil))
-				_, err = store.SaveEventsV2(ctx, []eventstore.DomainEvent{deleted}, nil)
-				return latest, err
+				if _, err := store.SaveEventsV2(t.Context(), []eventstore.DomainEvent{deleted}, nil); err != nil {
+					t.Fatal(err)
+				}
 			})
 			var err error
 			if intent == "assign password" {

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
@@ -37,12 +38,13 @@ func ValidateEmailVerificationOTPCommandHandler(ctx context.Context, command Val
 	if model.alreadyValidated {
 		return nil
 	}
-	if !model.expiresAt.After(time.Now()) {
+	now := commandclock.Now(ctx)
+	if !model.expiresAt.After(now) {
 		return errors.New("invalid or expired verification code")
 	}
 
 	validationID := uuidv7.NewString()
-	event, err := NewEmailVerificationOTPValidatedEvent(validationID, time.Now(), model.otpID, model.registrationID, nil)
+	event, err := NewEmailVerificationOTPValidatedEvent(validationID, now, model.otpID, model.registrationID, nil)
 	if err != nil {
 		return err
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/features/profile"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/httpui/justsaved"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/views"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/viewstore"
 )
@@ -85,7 +86,7 @@ func (s Server) updateBio(w http.ResponseWriter, r *http.Request) {
 	setRequestAction(r, "profile.update_bio", nil)
 	_ = r.ParseForm()
 	user := currentUser(r)
-	err := profile.UpdateProfileBioCommandHandler(r.Context(), profile.UpdateProfileBioCommand{
+	result, err := profile.UpdateProfileBioCommandHandler(r.Context(), profile.UpdateProfileBioCommand{
 		UserID:   user.UserRegisteredID,
 		Bio:      r.FormValue("bio"),
 		Metadata: eventstore.HTTPCommandMetadata(r, user.UserRegisteredID),
@@ -93,6 +94,9 @@ func (s Server) updateBio(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		patchTempl(w, r, views.ProfileEditPanel(user, map[string]string{"bio": err.Error()}), datastar.WithSelectorID("profile-edit-page"))
 		return
+	}
+	if !result.Skipped {
+		s.awaitUserProjection(r.Context(), s.Profiles, user.UserRegisteredID, result.Position)
 	}
 	actionSSE(w, r, func(sse *datastar.ServerSentEventGenerator) error { return sse.Redirect("/profile") })
 }
@@ -114,16 +118,18 @@ func (s Server) uploadImage(w http.ResponseWriter, r *http.Request, header bool)
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if _, err := profile.UploadProfileImageCommandHandler(r.Context(), profile.UploadProfileImageCommand{
+	result, err := profile.UploadProfileImageCommandHandler(r.Context(), profile.UploadProfileImageCommand{
 		UserID:      user.UserRegisteredID,
 		Data:        data,
 		ContentType: contentType,
 		Header:      header,
 		Metadata:    eventstore.HTTPCommandMetadata(r, user.UserRegisteredID),
-	}, s.EventSaver, s.EventRetriever, s.ProfileStorage); err != nil {
+	}, s.EventSaver, s.EventRetriever, s.ProfileStorage)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	s.awaitUserProjection(r.Context(), s.Profiles, user.UserRegisteredID, result.Position)
 	http.Redirect(w, r, "/profile", http.StatusFound)
 }
 
@@ -131,11 +137,14 @@ func (s Server) updateName(w http.ResponseWriter, r *http.Request) {
 	setRequestAction(r, "user.update_name", nil)
 	_ = r.ParseForm()
 	user := currentUser(r)
-	_, err := auth.UpdateUserNameCommandHandler(r.Context(), auth.UpdateUserNameCommand{
+	result, err := auth.UpdateUserNameCommandHandler(r.Context(), auth.UpdateUserNameCommand{
 		UserRegisteredID: user.UserRegisteredID,
 		Name:             r.FormValue("name"),
 		Metadata:         eventstore.HTTPCommandMetadata(r, user.UserRegisteredID),
 	}, s.EventSaver, s.EventRetriever, s.PIIKeys)
+	if err == nil && !result.Skipped {
+		s.awaitUserProjection(r.Context(), s.Accounts, user.UserRegisteredID, result.Position)
+	}
 	actionSSE(w, r, func(sse *datastar.ServerSentEventGenerator) error {
 		if err != nil {
 			return alert(sse, err.Error())
@@ -177,7 +186,8 @@ func (s Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	actionSSE(w, r, func(sse *datastar.ServerSentEventGenerator) error {
 		if err != nil {
-			return alert(sse, err.Error())
+			// The page's flash message would be hidden behind the open dialog.
+			return sse.PatchElementTempl(views.DeleteAccountForm(err.Error()))
 		}
 		return sse.Redirect("/account-deletion/" + requestID + "/processing")
 	})
@@ -201,6 +211,15 @@ func (s Server) profileUser(ctx context.Context, current views.User) (views.User
 	}
 	user.EmailVerified = current.EmailVerified
 	return user, nil
+}
+
+// awaitUserProjection holds a redirect until the read model that the next page
+// shows has applied the change saved at position. Account and profile
+// projections announce their changes on the same channel.
+func (s Server) awaitUserProjection(ctx context.Context, projection ProjectionReader, userID string, position eventstore.Position) {
+	justsaved.Wait(ctx, s.Subscriber, profile.Channel(userID), func(ctx context.Context) (bool, error) {
+		return projection.ProjectionReached(ctx, userID, position)
+	})
 }
 
 func readUpload(r *http.Request) ([]byte, string, error) {

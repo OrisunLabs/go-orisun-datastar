@@ -32,8 +32,8 @@ func NewAuthUserProjectionEventHandler(
 		Name:            AuthUserProjectionEventHandlerName,
 		Query:           authUserProjectionEventHandlerQuery(source),
 		Logger:          logger,
-		MaxEventRetries: -1,
-		HandleEvent:     handler.handle,
+		MaxBatchRetries: -1,
+		HandleEvents:    handler.handle,
 	})
 	if err != nil {
 		return nil, err
@@ -50,8 +50,8 @@ func (h *AuthUserProjectionEventHandler) StopSubscribing() {
 	h.global.StopSubscribing()
 }
 
-func (h *AuthUserProjectionEventHandler) handle(ctx context.Context, resolved eventstore.ResolvedEvent) error {
-	return ProjectBatch(ctx, []eventstore.ResolvedEvent{resolved}, h.repository, h.keys, h.source, h.publisher)
+func (h *AuthUserProjectionEventHandler) handle(ctx context.Context, events []eventstore.ResolvedEvent) error {
+	return ProjectBatch(ctx, events, h.repository, h.keys, h.source, h.publisher)
 }
 
 func authUserProjectionEventHandlerQuery(source ProfileSource) eventstore.Query {

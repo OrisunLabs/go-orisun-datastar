@@ -18,7 +18,7 @@ func nativeTodoProjection(t *testing.T) (*SQLiteProjectionRepository, *sql.DB) {
 }
 
 func nativeTodoSnapshot(t *testing.T, pool *sql.DB) string {
-	return sqlitetest.Snapshot(t, pool, "todo_items")
+	return sqlitetest.Snapshot(t, pool, "todo_items", "todo_event_positions")
 }
 
 func TestSQLiteTodoProjectionBatchPartitionEquivalence(t *testing.T) {

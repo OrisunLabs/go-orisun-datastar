@@ -1,19 +1,31 @@
 package eventstore
 
 import (
+	"cmp"
+	"slices"
 	"sync"
 	"time"
 )
 
+// HandlerID names one running handler. The same handler may run in several
+// boundaries, each with its own checkpoint.
+type HandlerID struct {
+	Boundary string
+	Name     string
+}
+
 type EventHandlerMetric struct {
+	Boundary              string    `json:"boundary"`
 	Name                  string    `json:"name"`
 	Running               bool      `json:"running"`
-	LastEventID           string    `json:"lastEventId,omitempty"`
 	LastEventType         string    `json:"lastEventType,omitempty"`
 	LastCommitPosition    int64     `json:"lastCommitPosition"`
 	LastPreparePosition   int64     `json:"lastPreparePosition"`
 	LastCheckpointCommit  int64     `json:"lastCheckpointCommit"`
 	LastCheckpointPrepare int64     `json:"lastCheckpointPrepare"`
+	ProcessedBatchCount   int64     `json:"processedBatchCount"`
+	FailedBatchCount      int64     `json:"failedBatchCount"`
+	LastBatchSize         int       `json:"lastBatchSize"`
 	ProcessedCount        int64     `json:"processedCount"`
 	FailureCount          int64     `json:"failureCount"`
 	LastError             string    `json:"lastError,omitempty"`
@@ -25,63 +37,67 @@ type EventHandlerMetricsSnapshot struct {
 }
 
 type EventHandlerMetricsSink interface {
-	HandlerStarted(name string, position Position)
-	HandlerStopped(name string)
-	EventProcessed(name string, event ResolvedEvent)
-	EventFailed(name string, event ResolvedEvent, err error)
-	CheckpointUpdated(name string, position Position)
+	HandlerStarted(id HandlerID, position Position)
+	HandlerStopped(id HandlerID)
+	BatchProcessed(id HandlerID, events []ResolvedEvent)
+	BatchFailed(id HandlerID, events []ResolvedEvent, err error)
+	CheckpointUpdated(id HandlerID, position Position)
 	Snapshot() EventHandlerMetricsSnapshot
 }
 
 type MemoryEventHandlerMetrics struct {
 	mu       sync.Mutex
-	handlers map[string]EventHandlerMetric
+	handlers map[HandlerID]EventHandlerMetric
 }
 
 var DefaultEventHandlerMetrics EventHandlerMetricsSink = NewMemoryEventHandlerMetrics()
 
 func NewMemoryEventHandlerMetrics() *MemoryEventHandlerMetrics {
-	return &MemoryEventHandlerMetrics{handlers: map[string]EventHandlerMetric{}}
+	return &MemoryEventHandlerMetrics{handlers: map[HandlerID]EventHandlerMetric{}}
 }
 
-func (m *MemoryEventHandlerMetrics) HandlerStarted(name string, position Position) {
-	m.update(name, func(metric *EventHandlerMetric) {
+func (m *MemoryEventHandlerMetrics) HandlerStarted(id HandlerID, position Position) {
+	m.update(id, func(metric *EventHandlerMetric) {
 		metric.Running = true
 		metric.LastCheckpointCommit = position.Commit
 		metric.LastCheckpointPrepare = position.Prepare
 	})
 }
 
-func (m *MemoryEventHandlerMetrics) HandlerStopped(name string) {
-	m.update(name, func(metric *EventHandlerMetric) {
+func (m *MemoryEventHandlerMetrics) HandlerStopped(id HandlerID) {
+	m.update(id, func(metric *EventHandlerMetric) {
 		metric.Running = false
 	})
 }
 
-func (m *MemoryEventHandlerMetrics) EventProcessed(name string, event ResolvedEvent) {
-	m.update(name, func(metric *EventHandlerMetric) {
-		metric.LastEventID = event.Event.EventID
+func (m *MemoryEventHandlerMetrics) BatchProcessed(id HandlerID, events []ResolvedEvent) {
+	event := events[len(events)-1]
+	m.update(id, func(metric *EventHandlerMetric) {
 		metric.LastEventType = event.Event.EventType
 		metric.LastCommitPosition = event.Position.Commit
 		metric.LastPreparePosition = event.Position.Prepare
-		metric.ProcessedCount++
+		metric.ProcessedCount += int64(len(events))
+		metric.ProcessedBatchCount++
+		metric.LastBatchSize = len(events)
 		metric.LastError = ""
 	})
 }
 
-func (m *MemoryEventHandlerMetrics) EventFailed(name string, event ResolvedEvent, err error) {
-	m.update(name, func(metric *EventHandlerMetric) {
-		metric.LastEventID = event.Event.EventID
+func (m *MemoryEventHandlerMetrics) BatchFailed(id HandlerID, events []ResolvedEvent, err error) {
+	event := events[len(events)-1]
+	m.update(id, func(metric *EventHandlerMetric) {
 		metric.LastEventType = event.Event.EventType
 		metric.LastCommitPosition = event.Position.Commit
 		metric.LastPreparePosition = event.Position.Prepare
-		metric.FailureCount++
+		metric.FailureCount += int64(len(events))
+		metric.FailedBatchCount++
+		metric.LastBatchSize = len(events)
 		metric.LastError = err.Error()
 	})
 }
 
-func (m *MemoryEventHandlerMetrics) CheckpointUpdated(name string, position Position) {
-	m.update(name, func(metric *EventHandlerMetric) {
+func (m *MemoryEventHandlerMetrics) CheckpointUpdated(id HandlerID, position Position) {
+	m.update(id, func(metric *EventHandlerMetric) {
 		metric.LastCheckpointCommit = position.Commit
 		metric.LastCheckpointPrepare = position.Prepare
 	})
@@ -94,26 +110,29 @@ func (m *MemoryEventHandlerMetrics) Snapshot() EventHandlerMetricsSnapshot {
 	for _, metric := range m.handlers {
 		handlers = append(handlers, metric)
 	}
+	slices.SortFunc(handlers, func(a, b EventHandlerMetric) int {
+		return cmp.Or(cmp.Compare(a.Boundary, b.Boundary), cmp.Compare(a.Name, b.Name))
+	})
 	return EventHandlerMetricsSnapshot{Handlers: handlers}
 }
 
-func (m *MemoryEventHandlerMetrics) update(name string, apply func(*EventHandlerMetric)) {
+func (m *MemoryEventHandlerMetrics) update(id HandlerID, apply func(*EventHandlerMetric)) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	metric := m.handlers[name]
-	metric.Name = name
+	metric := m.handlers[id]
+	metric.Boundary, metric.Name = id.Boundary, id.Name
 	apply(&metric)
 	metric.UpdatedAt = time.Now().UTC()
-	m.handlers[name] = metric
+	m.handlers[id] = metric
 }
 
 type noopEventHandlerMetrics struct{}
 
-func (noopEventHandlerMetrics) HandlerStarted(string, Position)          {}
-func (noopEventHandlerMetrics) HandlerStopped(string)                    {}
-func (noopEventHandlerMetrics) EventProcessed(string, ResolvedEvent)     {}
-func (noopEventHandlerMetrics) EventFailed(string, ResolvedEvent, error) {}
-func (noopEventHandlerMetrics) CheckpointUpdated(string, Position)       {}
+func (noopEventHandlerMetrics) HandlerStarted(HandlerID, Position)            {}
+func (noopEventHandlerMetrics) HandlerStopped(HandlerID)                      {}
+func (noopEventHandlerMetrics) BatchProcessed(HandlerID, []ResolvedEvent)     {}
+func (noopEventHandlerMetrics) BatchFailed(HandlerID, []ResolvedEvent, error) {}
+func (noopEventHandlerMetrics) CheckpointUpdated(HandlerID, Position)         {}
 func (noopEventHandlerMetrics) Snapshot() EventHandlerMetricsSnapshot {
 	return EventHandlerMetricsSnapshot{}
 }

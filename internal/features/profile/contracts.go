@@ -24,10 +24,6 @@ type ProfileUpdateIdentity struct {
 	EventType string
 }
 
-type ProcessedEventReceipt struct {
-	EventType string              `json:"eventType"`
-	Position  eventstore.Position `json:"position"`
-}
 type RegistrationUpdate struct {
 	ProfileUpdateIdentity
 	Name, Username, Email string

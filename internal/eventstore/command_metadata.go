@@ -35,6 +35,8 @@ func HTTPCommandMetadata(r *http.Request, userRegisteredID string) CommandMetada
 	return CommandMetadata{"audit": audit}
 }
 
+// EventHandlerCommandMetadata records which occurrence a handler reacted to. Its
+// position identifies it.
 func EventHandlerCommandMetadata(handlerName string, resolved ResolvedEvent) CommandMetadata {
 	metadata := SystemCommandMetadata(handlerName, "event-handler")
 	audit, _ := metadata["audit"].(map[string]any)
@@ -43,7 +45,6 @@ func EventHandlerCommandMetadata(handlerName string, resolved ResolvedEvent) Com
 		"name": handlerName,
 	}
 	audit["reactedTo"] = map[string]any{
-		"eventId":   resolved.Event.EventID,
 		"eventType": resolved.Event.EventType,
 		"position":  resolved.Position,
 	}

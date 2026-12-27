@@ -3,8 +3,10 @@ package eventstore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	boundarymodel "github.com/OrisunLabs/Orisun/boundary"
@@ -13,15 +15,28 @@ import (
 	coreeventstore "github.com/OrisunLabs/Orisun/eventstore"
 	orisunlog "github.com/OrisunLabs/Orisun/logging"
 	orisunapi "github.com/OrisunLabs/Orisun/orisun"
+	"github.com/google/uuid"
 	natsgo "github.com/nats-io/nats.go"
 )
 
+// EmbeddedOrisun is the running event store. It holds boundaries; events are
+// saved and read through the BoundaryStore of one of them.
 type EmbeddedOrisun struct {
-	store        *embeddedsqlite.Store
-	client       OrisunBoundaryClient
-	indexManager orisunapi.BoundaryIndexManager
-	boundary     string
+	store *embeddedsqlite.Store
+
+	mu     sync.Mutex
+	opened map[string]struct{}
 }
+
+// BoundaryStore saves, reads and subscribes to the events of one boundary.
+type BoundaryStore struct {
+	client   OrisunBoundaryClient
+	boundary string
+	// owned holds the manifest's event types; nil leaves them unchecked.
+	owned map[string]struct{}
+}
+
+var _ Store = (*BoundaryStore)(nil)
 
 // OrisunBoundaryClient is the narrow embedded client shared by production and tests.
 type OrisunBoundaryClient interface {
@@ -32,12 +47,17 @@ type OrisunBoundaryClient interface {
 	SubscribeToEvents(context.Context, coreeventstore.SubscribeRequest, coreeventstore.EventHandler) error
 }
 
-func NewOrisunBoundaryStore(client OrisunBoundaryClient, boundary string) *EmbeddedOrisun {
-	return &EmbeddedOrisun{client: client, boundary: boundary}
+// NewOrisunBoundaryStore adapts a client whose boundary is already provisioned.
+// It has no manifest, so it accepts every event type: test fixtures use it, and
+// the application uses OpenBoundary.
+func NewOrisunBoundaryStore(client OrisunBoundaryClient, boundary string) *BoundaryStore {
+	return &BoundaryStore{client: client, boundary: boundary}
 }
 
+// Boundary is the name of the boundary this store belongs to.
+func (s *BoundaryStore) Boundary() string { return s.boundary }
+
 type EmbeddedConfig struct {
-	Boundary     string
 	SQLiteDir    string
 	NATSStoreDir string
 	LogLevel     string
@@ -47,9 +67,6 @@ func StartEmbeddedOrisun(ctx context.Context, cfg EmbeddedConfig) (*EmbeddedOris
 	appConfig, err := config.LoadConfig()
 	if err != nil {
 		return nil, err
-	}
-	if cfg.Boundary == "" {
-		cfg.Boundary = "go_orisun_datastar"
 	}
 	if cfg.SQLiteDir == "" {
 		cfg.SQLiteDir = "data/app-orisun"
@@ -74,30 +91,47 @@ func StartEmbeddedOrisun(ctx context.Context, cfg EmbeddedConfig) (*EmbeddedOris
 	if err != nil {
 		return nil, err
 	}
-	if err := ensureApplicationBoundary(ctx, store, cfg.Boundary); err != nil {
-		store.Close()
-		return nil, err
-	}
-
-	return &EmbeddedOrisun{
-		store:        store,
-		client:       store,
-		indexManager: store,
-		boundary:     cfg.Boundary,
-	}, nil
+	return &EmbeddedOrisun{store: store, opened: map[string]struct{}{}}, nil
 }
 
-func ensureApplicationBoundary(ctx context.Context, store *embeddedsqlite.Store, name string) error {
+// OpenBoundary creates the manifest's boundary when it is missing, waits until
+// it is usable and installs its indexes. A boundary opens once per process, so
+// two manifests cannot claim the same one.
+func (s *EmbeddedOrisun) OpenBoundary(ctx context.Context, manifest Manifest) (*BoundaryStore, error) {
+	if err := manifest.Validate(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, opened := s.opened[manifest.Boundary]; opened {
+		return nil, fmt.Errorf("event boundary %q is already open", manifest.Boundary)
+	}
+	if err := ensureBoundary(ctx, s.store, manifest); err != nil {
+		return nil, err
+	}
+	if err := ensureIndexes(ctx, s.store, manifest); err != nil {
+		return nil, err
+	}
+	owned := make(map[string]struct{}, len(manifest.EventTypes))
+	for _, eventType := range manifest.EventTypes {
+		owned[eventType] = struct{}{}
+	}
+	s.opened[manifest.Boundary] = struct{}{}
+	return &BoundaryStore{client: s.store, boundary: manifest.Boundary, owned: owned}, nil
+}
+
+func ensureBoundary(ctx context.Context, store *embeddedsqlite.Store, manifest Manifest) error {
+	name := manifest.Boundary
 	_, err := store.CreateBoundary(ctx, boundarymodel.Definition{
 		Name:        name,
-		Description: "Starter app events",
+		Description: manifest.Description,
 		Placement:   boundarymodel.Placement{Backend: "sqlite", Namespace: name},
 	})
 	if err != nil {
 		// Creation can race another instance or find an existing definition.
 		// Verify the durable definition below before accepting either case.
 		if _, lookupErr := store.GetBoundary(ctx, name); lookupErr != nil {
-			return fmt.Errorf("create application boundary: %w", err)
+			return fmt.Errorf("create event boundary %q: %w", name, err)
 		}
 	}
 	waitCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -105,25 +139,50 @@ func ensureApplicationBoundary(ctx context.Context, store *embeddedsqlite.Store,
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		boundary, err := store.GetBoundary(waitCtx, name)
-		if err != nil {
-			return fmt.Errorf("get application boundary: %w", err)
-		}
-		if boundary.Placement.Backend != "sqlite" || boundary.Placement.Namespace != name {
-			return fmt.Errorf("application boundary %q has unexpected placement: %+v", name, boundary.Placement)
-		}
-		if boundary.Status == boundarymodel.StatusFailed {
-			return fmt.Errorf("application boundary %q provisioning failed: %s", name, boundary.LastError)
-		}
-		if boundary.Status == boundarymodel.StatusActive && store.RequireBoundaryActive(name) == nil {
-			return nil
+		boundary, lookupErr := store.GetBoundary(waitCtx, name)
+		if lookupErr == nil {
+			if boundary.Placement.Backend != "sqlite" || boundary.Placement.Namespace != name {
+				return fmt.Errorf("event boundary %q has unexpected placement: %+v", name, boundary.Placement)
+			}
+			if boundary.Status == boundarymodel.StatusFailed {
+				return fmt.Errorf("event boundary %q provisioning failed: %s", name, boundary.LastError)
+			}
+			if boundary.Status == boundarymodel.StatusActive && store.RequireBoundaryActive(name) == nil {
+				return nil
+			}
 		}
 		select {
 		case <-waitCtx.Done():
-			return fmt.Errorf("wait for application boundary %q: %w", name, waitCtx.Err())
+			return fmt.Errorf("wait for event boundary %q: %w", name, errors.Join(waitCtx.Err(), lookupErr))
 		case <-ticker.C:
 		}
 	}
+}
+
+// requireOwned refuses an event type of another boundary. A read of one would
+// match nothing, which a command would take for "it never happened".
+func (s *BoundaryStore) requireOwned(eventType string) error {
+	if s.owned == nil {
+		return nil
+	}
+	if _, owned := s.owned[eventType]; !owned {
+		return fmt.Errorf("%w: boundary %q does not own event type %q", ErrForeignEvent, s.boundary, eventType)
+	}
+	return nil
+}
+
+func (s *BoundaryStore) requireOwnedCriteria(criteria []Criterion) error {
+	for _, criterion := range criteria {
+		for _, tag := range criterion.Tags {
+			if tag.Key != EventTypeField {
+				continue
+			}
+			if err := s.requireOwned(tag.Value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *EmbeddedOrisun) Close(ctx context.Context) {
@@ -142,13 +201,22 @@ func (s *EmbeddedOrisun) NATSConnection() *natsgo.Conn {
 	return s.store.NATSConnection()
 }
 
-func (s *EmbeddedOrisun) SaveEventsV2(ctx context.Context, events []DomainEvent, consistency []ConsistencyObservation) (WriteResult, error) {
+func (s *BoundaryStore) SaveEventsV2(ctx context.Context, events []DomainEvent, consistency []ConsistencyObservation) (WriteResult, error) {
 	toSave := make([]orisunapi.EventWithMapTags, 0, len(events))
 	for _, event := range events {
-		toSave = append(toSave, orisunapi.EventWithMapTags{EventId: event.EventID, EventType: event.EventType, Data: flattenMap(event.Data), Metadata: event.Metadata})
+		if err := s.requireOwned(event.EventType); err != nil {
+			return WriteResult{}, err
+		}
+		if err := validateEventScopePayload(event.Data); err != nil {
+			return WriteResult{}, fmt.Errorf("%w: %s event: %v", ErrInvalidEvent, event.EventType, err)
+		}
+		toSave = append(toSave, orisunapi.EventWithMapTags{EventType: event.EventType, Data: flattenMap(event.Data), Metadata: event.Metadata})
 	}
 	observations := make([]*orisunapi.ConsistencyObservation, 0, len(consistency))
 	for _, observation := range consistency {
+		if err := s.requireOwnedCriteria(observation.Query.Criteria); err != nil {
+			return WriteResult{}, err
+		}
 		observations = append(observations, &orisunapi.ConsistencyObservation{Query: toOrisunQuery(observation.Query), Position: toOrisunPosition(observation.Position)})
 	}
 	saved, err := s.client.SaveEventsV2(ctx, toSave, s.boundary, observations)
@@ -161,7 +229,10 @@ func (s *EmbeddedOrisun) SaveEventsV2(ctx context.Context, events []DomainEvent,
 	return WriteResult{Position: fromOrisunPosition(saved)}, nil
 }
 
-func (s *EmbeddedOrisun) GetEvents(ctx context.Context, from Position, count int, direction Direction, query Query) ([]ResolvedEvent, error) {
+func (s *BoundaryStore) GetEvents(ctx context.Context, from Position, count int, direction Direction, query Query) ([]ResolvedEvent, error) {
+	if err := s.requireOwnedCriteria(query.Criteria); err != nil {
+		return nil, err
+	}
 	if count <= 0 {
 		count = 100
 	}
@@ -190,8 +261,18 @@ func (s *EmbeddedOrisun) GetEvents(ctx context.Context, from Position, count int
 	return resolved, nil
 }
 
-func (s *EmbeddedOrisun) GetLatestByCriteria(ctx context.Context, criteria []Criterion) (LatestByCriteriaResult, error) {
-	batch, err := s.client.GetLatestByCriteria(ctx, orisunapi.LatestByCriteriaQuery{
+func (s *BoundaryStore) GetLatestByCriteria(ctx context.Context, criteria []Criterion) (LatestByCriteriaResult, error) {
+	if err := s.requireOwnedCriteria(criteria); err != nil {
+		return LatestByCriteriaResult{}, err
+	}
+	// Orisun's SQLite reader (still in 0.17) ends this read's transaction under
+	// the caller's context. When the caller has left, the connection returns to
+	// the pool inside the transaction and every later read on it fails, so a
+	// started read always finishes.
+	if err := ctx.Err(); err != nil {
+		return LatestByCriteriaResult{}, err
+	}
+	batch, err := s.client.GetLatestByCriteria(context.WithoutCancel(ctx), orisunapi.LatestByCriteriaQuery{
 		Boundary: s.boundary,
 		Criteria: toOrisunReadCriteria(criteria),
 	})
@@ -219,7 +300,10 @@ func (s *EmbeddedOrisun) GetLatestByCriteria(ctx context.Context, criteria []Cri
 	return result, nil
 }
 
-func (s *EmbeddedOrisun) SubscribeToEvents(ctx context.Context, subscriberName string, after Position, query Query, handle func(context.Context, ResolvedEvent) error) error {
+func (s *BoundaryStore) SubscribeToEvents(ctx context.Context, subscriberName string, after Position, query Query, handle func(context.Context, ResolvedEvent) error) error {
+	if err := s.requireOwnedCriteria(query.Criteria); err != nil {
+		return err
+	}
 	return s.client.SubscribeToEvents(ctx, coreeventstore.SubscribeRequest{
 		Boundary:       s.boundary,
 		SubscriberName: subscriberName,
@@ -238,11 +322,9 @@ func (s *EmbeddedOrisun) SubscribeToEvents(ctx context.Context, subscriberName s
 }
 
 func fromOrisunCoreReadEvent(event coreeventstore.ReadEvent) (ResolvedEvent, error) {
-	data := map[string]any{}
-	if event.Data != "" {
-		if err := json.Unmarshal([]byte(event.Data), &data); err != nil {
-			return ResolvedEvent{}, err
-		}
+	data, err := decodeOrisunEventData(event.Data)
+	if err != nil {
+		return ResolvedEvent{}, err
 	}
 	metadata := map[string]any{}
 	if event.Metadata != "" {
@@ -252,9 +334,8 @@ func fromOrisunCoreReadEvent(event coreeventstore.ReadEvent) (ResolvedEvent, err
 		WriteID:  event.WriteID,
 		Position: Position{Commit: event.Position.CommitPosition, Prepare: event.Position.PreparePosition},
 		Event: DomainEvent{
-			EventID:   event.EventID,
 			EventType: event.EventType,
-			Data:      unflattenMap(data),
+			Data:      data,
 			Metadata:  metadata,
 		},
 	}, nil
@@ -273,11 +354,9 @@ func toOrisunCoreQuery(query Query) coreeventstore.Query {
 }
 
 func fromOrisunReadEvent(event orisunapi.ReadEvent) (ResolvedEvent, error) {
-	data := map[string]any{}
-	if event.Data != "" {
-		if err := json.Unmarshal([]byte(event.Data), &data); err != nil {
-			return ResolvedEvent{}, err
-		}
+	data, err := decodeOrisunEventData(event.Data)
+	if err != nil {
+		return ResolvedEvent{}, err
 	}
 	metadata := map[string]any{}
 	if event.Metadata != "" {
@@ -287,12 +366,85 @@ func fromOrisunReadEvent(event orisunapi.ReadEvent) (ResolvedEvent, error) {
 		WriteID:  event.WriteId,
 		Position: Position{Commit: event.CommitPosition, Prepare: event.PreparePosition},
 		Event: DomainEvent{
-			EventID:   event.EventId,
 			EventType: event.EventType,
-			Data:      unflattenMap(data),
+			Data:      data,
 			Metadata:  metadata,
 		},
 	}, nil
+}
+
+func decodeOrisunEventData(encoded string) (map[string]any, error) {
+	data := map[string]any{}
+	if encoded != "" {
+		if err := json.Unmarshal([]byte(encoded), &data); err != nil {
+			return nil, err
+		}
+	}
+	if err := rejectSingularScope(data); err != nil {
+		return nil, fmt.Errorf("%w: stored event data: %v", ErrInvalidEvent, err)
+	}
+	data = unflattenMap(data)
+	if err := validateEventScopePayload(data); err != nil {
+		return nil, fmt.Errorf("%w: stored event data: %v", ErrInvalidEvent, err)
+	}
+	return data, nil
+}
+
+func rejectSingularScope(data map[string]any) error {
+	for field := range data {
+		if field == "scope" || strings.HasPrefix(field, "scope.") {
+			return fmt.Errorf("singular event scope field %q is forbidden; use plural scopes", field)
+		}
+	}
+	return nil
+}
+
+func validateEventScopePayload(data map[string]any) error {
+	if err := rejectSingularScope(data); err != nil {
+		return err
+	}
+	for field := range data {
+		if strings.HasPrefix(field, "scopes.") {
+			return fmt.Errorf("domain event scope field %q must be nested under scopes", field)
+		}
+	}
+	raw, present := data["scopes"]
+	if !present {
+		return nil
+	}
+	scopes, ok := raw.(map[string]any)
+	if !ok || len(scopes) == 0 {
+		return errors.New("plural event scopes must be a non-empty object")
+	}
+	for field, rawValue := range scopes {
+		if !validEventScopeField(field) {
+			return fmt.Errorf("event scope field %q must be a lower-camel event-specific ID ending in Id", field)
+		}
+		value, ok := rawValue.(string)
+		if !ok || !validCanonicalScopeEventID(value) {
+			return fmt.Errorf("event scope %q must contain a canonical non-zero UUID", field)
+		}
+	}
+	return nil
+}
+
+func validEventScopeField(field string) bool {
+	if len(field) <= len("Id") || field[0] < 'a' || field[0] > 'z' || !strings.HasSuffix(field, "Id") {
+		return false
+	}
+	for _, character := range field {
+		if (character < 'a' || character > 'z') &&
+			(character < 'A' || character > 'Z') &&
+			(character < '0' || character > '9') {
+			return false
+		}
+	}
+	return true
+}
+
+func validCanonicalScopeEventID(value string) bool {
+	parsed, err := uuid.Parse(value)
+	return err == nil && parsed != uuid.Nil && parsed.String() == value
 }
 
 func toOrisunPosition(position Position) *orisunapi.Position {
@@ -343,6 +495,13 @@ func flattenMap(input map[string]any) map[string]any {
 	walk = func(prefix string, value any) {
 		switch typed := value.(type) {
 		case map[string]any:
+			// Keep empty objects: dropping them would change the stored payload.
+			if len(typed) == 0 {
+				if prefix != "" {
+					output[prefix] = typed
+				}
+				return
+			}
 			for key, child := range typed {
 				next := key
 				if prefix != "" {
@@ -390,15 +549,13 @@ func toOrisunQueryKey(key string) string {
 	switch key {
 	case EventTypeField:
 		return "__eventType"
-	case "eventId":
-		return "__eventId"
 	default:
 		return key
 	}
 }
 
 // GetWriteContext reads the store-owned observations for a boundary-scoped write.
-func (s *EmbeddedOrisun) GetWriteContext(ctx context.Context, writeID string) (WriteContext, error) {
+func (s *BoundaryStore) GetWriteContext(ctx context.Context, writeID string) (WriteContext, error) {
 	stored, err := s.client.GetWriteContext(ctx, &orisunapi.GetWriteContextRequest{Boundary: s.boundary, WriteId: writeID})
 	if err != nil {
 		return WriteContext{}, err
@@ -413,8 +570,6 @@ func (s *EmbeddedOrisun) GetWriteContext(ctx context.Context, writeID string) (W
 				switch key {
 				case "__eventType":
 					key = EventTypeField
-				case "__eventId":
-					key = "eventId"
 				}
 				tags = append(tags, Tag{Key: key, Value: tag.Value})
 			}

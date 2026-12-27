@@ -23,8 +23,8 @@ func NewRegistrationOTPToBeGeneratedEventHandler(subscriber eventstore.Subscribe
 		Name:            RegistrationOTPToBeGeneratedEventHandlerName,
 		Query:           userRegistrationStartedEventHandlerQuery(),
 		Logger:          logger,
-		MaxEventRetries: -1,
-		HandleEvent:     handler.handle,
+		MaxBatchRetries: -1,
+		HandleEvents:    eventstore.HandleEach(handler.handle),
 	})
 	if err != nil {
 		return nil, err

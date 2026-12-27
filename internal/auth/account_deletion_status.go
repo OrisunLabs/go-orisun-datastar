@@ -11,7 +11,7 @@ func ReadAccountDeletionStatus(ctx context.Context, id string, reader eventstore
 	if !validAuthID(id) {
 		return "", eventstore.ErrInvalidEvent
 	}
-	first, err := reader.GetLatestByCriteria(ctx, []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeletionRequested}, {Key: "eventId", Value: id}}}})
+	first, err := reader.GetLatestByCriteria(ctx, []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeletionRequested}, {Key: AccountDeletionRequestedIDField, Value: id}}}})
 	if err != nil {
 		return "", err
 	}
@@ -33,7 +33,7 @@ func ReadAccountDeletionStatus(ctx context.Context, id string, reader eventstore
 	}
 	r := request
 	latest, err := reader.GetLatestByCriteria(ctx, []eventstore.Criterion{
-		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeleted}, {Key: "eventId", Value: r.OperationID}}},
+		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeleted}, {Key: AccountDeletedIDField, Value: r.OperationID}}},
 		{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: AccountDeletionCompleted}, {Key: "scopes.accountDeletedId", Value: r.OperationID}}},
 	})
 	if err != nil {

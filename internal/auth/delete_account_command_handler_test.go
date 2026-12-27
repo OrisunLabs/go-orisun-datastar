@@ -110,19 +110,6 @@ func (e *deletionFailureEffects) DestroySubjectKey(context.Context, string) erro
 	return nil
 }
 
-type deletionFailSaver struct {
-	effects *deletionFailureEffects
-	store   eventstore.SaverV2
-	fail    bool
-}
-
-func (s *deletionFailSaver) SaveEventsV2(ctx context.Context, events []eventstore.DomainEvent, observations []eventstore.ConsistencyObservation) (eventstore.WriteResult, error) {
-	s.effects.order = append(s.effects.order, "save")
-	if s.fail {
-		return eventstore.WriteResult{}, errors.New("save failure")
-	}
-	return s.store.SaveEventsV2(ctx, events, observations)
-}
 func TestDeleteAccountPreservesCleanupOrderAndRetriesFailures(t *testing.T) {
 	for _, stage := range []string{"data", "key", "save"} {
 		t.Run(stage, func(t *testing.T) {
@@ -130,7 +117,13 @@ func TestDeleteAccountPreservesCleanupOrderAndRetriesFailures(t *testing.T) {
 			store := eventstoretest.New(t, registeredAuthEvent(t, owner))
 			command := DeleteAccountCommand{AccountDeletedID: uuidv7.NewString(), UserRegisteredID: owner, AuthUserID: owner}
 			effects := &deletionFailureEffects{fail: stage}
-			saver := &deletionFailSaver{effects: effects, store: store, fail: stage == "save"}
+			saver := &eventstoretest.Faults{BoundaryStore: store, OnSave: func([]eventstore.DomainEvent) error {
+				effects.order = append(effects.order, "save")
+				if effects.fail == "save" {
+					return errors.New("save failure")
+				}
+				return nil
+			}}
 			if err := DeleteAccountCommandHandler(t.Context(), command, effects, effects, saver, store); err == nil {
 				t.Fatal("failure ignored")
 			}
@@ -146,7 +139,6 @@ func TestDeleteAccountPreservesCleanupOrderAndRetriesFailures(t *testing.T) {
 			}
 			effects.order = nil
 			effects.fail = ""
-			saver.fail = false
 			if err := DeleteAccountCommandHandler(t.Context(), command, effects, effects, saver, store); err != nil {
 				t.Fatal(err)
 			}

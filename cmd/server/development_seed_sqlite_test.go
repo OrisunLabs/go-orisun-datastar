@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"errors"
-	"github.com/OrisunLabs/go-orisun-datastar/migrations"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/sqlitetest"
 	"testing"
 	"time"
 
@@ -17,15 +17,8 @@ import (
 )
 
 func TestNativeSeedReadinessRequiresEveryFinalProjection(t *testing.T) {
-	authRepo, pool := nativeOwnedAuthProjection(t)
-	// Restore the profile owner table that the auth-isolation fixture removes.
-	schema, err := migrations.Files.ReadFile("001_init.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := pool.ExecContext(t.Context(), string(schema)); err != nil {
-		t.Fatal(err)
-	}
+	pool := sqlitetest.New(t)
+	authRepo := auth.NewSQLiteProjectionRepository(pool)
 	store := eventstoretest.New(t)
 	keys := auth.NewSubjectPiiKeyStore(pool, protectedpii.FromEnv())
 	result, err := developmentseed.Seed(t.Context(), store, keys)

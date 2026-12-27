@@ -9,6 +9,29 @@ import (
 	"context"
 )
 
+const addProfileEventPosition = `-- name: AddProfileEventPosition :exec
+INSERT INTO profile_event_positions(row_key, commit_position, prepare_position, event_type)
+VALUES (?1, ?2, ?3, ?4)
+`
+
+type AddProfileEventPositionParams struct {
+	RowKey          string `json:"row_key"`
+	CommitPosition  int64  `json:"commit_position"`
+	PreparePosition int64  `json:"prepare_position"`
+	EventType       string `json:"event_type"`
+}
+
+// One row per applied occurrence; a repeated position is refused, never merged.
+func (q *Queries) AddProfileEventPosition(ctx context.Context, arg AddProfileEventPositionParams) error {
+	_, err := q.db.ExecContext(ctx, addProfileEventPosition,
+		arg.RowKey,
+		arg.CommitPosition,
+		arg.PreparePosition,
+		arg.EventType,
+	)
+	return err
+}
+
 const deleteProfileByRegisteredID = `-- name: DeleteProfileByRegisteredID :exec
 DELETE
 FROM profile_stats
@@ -21,17 +44,22 @@ func (q *Queries) DeleteProfileByRegisteredID(ctx context.Context, userRegistere
 }
 
 const findProcessedProfile = `-- name: FindProcessedProfile :one
-SELECT user_id
-FROM profile_stats
-WHERE json_type(event_positions, '$."' || ?1 || '"') IS NOT NULL
-LIMIT 1
+SELECT row_key
+FROM profile_event_positions
+WHERE commit_position = ?1
+  AND prepare_position = ?2
 `
 
-func (q *Queries) FindProcessedProfile(ctx context.Context, positionKey *string) (string, error) {
-	row := q.db.QueryRowContext(ctx, findProcessedProfile, positionKey)
-	var user_id string
-	err := row.Scan(&user_id)
-	return user_id, err
+type FindProcessedProfileParams struct {
+	CommitPosition  int64 `json:"commit_position"`
+	PreparePosition int64 `json:"prepare_position"`
+}
+
+func (q *Queries) FindProcessedProfile(ctx context.Context, arg FindProcessedProfileParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, findProcessedProfile, arg.CommitPosition, arg.PreparePosition)
+	var row_key string
+	err := row.Scan(&row_key)
+	return row_key, err
 }
 
 const loadProfileProjection = `-- name: LoadProfileProjection :one
@@ -134,9 +162,9 @@ func (q *Queries) ProfileUser(ctx context.Context, userID string) (ProfileUserRo
 
 const saveProfileProjection = `-- name: SaveProfileProjection :execrows
 INSERT INTO profile_stats AS p(user_id, name, username, email, bio, image, header_image_url, last_event_commit_position,
-                               last_event_prepare_position, event_positions)
+                               last_event_prepare_position)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8,
-        ?9, ?10)
+        ?9)
 ON CONFLICT(user_id) DO UPDATE SET name=EXCLUDED.name,
                                    username=EXCLUDED.username,
                                    email=EXCLUDED.email,
@@ -145,7 +173,6 @@ ON CONFLICT(user_id) DO UPDATE SET name=EXCLUDED.name,
                                    header_image_url=EXCLUDED.header_image_url,
                                    last_event_commit_position=EXCLUDED.last_event_commit_position,
                                    last_event_prepare_position=EXCLUDED.last_event_prepare_position,
-                                   event_positions=json_patch(EXCLUDED.event_positions, p.event_positions),
                                    updated_at=CURRENT_TIMESTAMP
 WHERE (p.last_event_commit_position, p.last_event_prepare_position) <=
       (EXCLUDED.last_event_commit_position, EXCLUDED.last_event_prepare_position)
@@ -161,7 +188,6 @@ type SaveProfileProjectionParams struct {
 	HeaderImageUrl           *string `json:"header_image_url"`
 	LastEventCommitPosition  int64   `json:"last_event_commit_position"`
 	LastEventPreparePosition int64   `json:"last_event_prepare_position"`
-	EventPositions           []byte  `json:"event_positions"`
 }
 
 func (q *Queries) SaveProfileProjection(ctx context.Context, arg SaveProfileProjectionParams) (int64, error) {
@@ -175,7 +201,6 @@ func (q *Queries) SaveProfileProjection(ctx context.Context, arg SaveProfileProj
 		arg.HeaderImageUrl,
 		arg.LastEventCommitPosition,
 		arg.LastEventPreparePosition,
-		arg.EventPositions,
 	)
 	if err != nil {
 		return 0, err

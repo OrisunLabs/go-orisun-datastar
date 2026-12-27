@@ -3,8 +3,8 @@ package auth
 import (
 	"context"
 	"errors"
-	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 
@@ -53,7 +53,7 @@ func SendEmailValidationOTPCommandHandler(ctx context.Context, command SendEmail
 	}
 
 	id := uuidv7.NewString()
-	sent, err := NewEmailVerificationOTPSentEvent(id, time.Now(), command.EmailVerificationOTPGeneratedID, nil)
+	sent, err := NewEmailVerificationOTPSentEvent(id, commandclock.Now(ctx), command.EmailVerificationOTPGeneratedID, nil)
 	if err != nil {
 		return err
 	}

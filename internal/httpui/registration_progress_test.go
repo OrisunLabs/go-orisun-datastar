@@ -15,9 +15,9 @@ import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstoretest"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/protectedpii"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/viewstore"
 	"github.com/go-chi/chi/v5"
-	"github.com/google/uuid"
 )
 
 type registrationReadyState struct {
@@ -33,7 +33,7 @@ func (s *registrationReadyState) RegistrationReady(_ context.Context, id string)
 	s.reads.Add(1)
 	return s.ready.Load(), nil
 }
-func pendingHTTPRegistration(t *testing.T) (*eventstore.EmbeddedOrisun, *signupKeys, auth.StartUserRegistrationResult) {
+func pendingHTTPRegistration(t *testing.T) (*eventstore.BoundaryStore, *signupKeys, auth.StartUserRegistrationResult) {
 	t.Helper()
 	store := eventstoretest.New(t)
 	keys := &signupKeys{keys: map[string]protectedpii.SubjectDataKey{}}
@@ -50,7 +50,7 @@ func pendingHTTPRegistration(t *testing.T) (*eventstore.EmbeddedOrisun, *signupK
 	}
 	return store, keys, pending
 }
-func acceptHTTPRegistration(t *testing.T, store *eventstore.EmbeddedOrisun, keys *signupKeys) {
+func acceptHTTPRegistration(t *testing.T, store *eventstore.BoundaryStore, keys *signupKeys) {
 	t.Helper()
 	started, err := auth.DecodeUserRegistrationStartedEvent(signupFacts(t, store, auth.UserRegistrationStarted)[0].Event)
 	if err != nil {
@@ -197,7 +197,7 @@ func TestRegistrationProcessingWaitsForCompletionAndLoginProjection(t *testing.T
 
 func TestRegistrationProgressFailureAndInvalidIdentity(t *testing.T) {
 	store, _, pending := pendingHTTPRegistration(t)
-	failure, err := auth.NewUserRegistrationFailedEvent(uuid.NewString(), pending.UserRegistrationStartedID, time.Now(), nil)
+	failure, err := auth.NewUserRegistrationFailedEvent(uuidv7.NewString(), pending.UserRegistrationStartedID, time.Now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

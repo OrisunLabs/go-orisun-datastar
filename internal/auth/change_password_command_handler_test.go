@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -86,19 +85,11 @@ func TestPasswordChangeUsesEventAuthorityWithoutCredentialProjection(t *testing.
 func TestPasswordChangeConflictsWithConcurrentAccountDeletion(t *testing.T) {
 	owner := uuidv7.NewString()
 	store := eventstoretest.New(t, registeredAuthEvent(t, owner))
-	read := false
-	retriever := resetLatestFunc(func(ctx context.Context, criteria []eventstore.Criterion) (eventstore.LatestByCriteriaResult, error) {
-		if read {
-			t.Fatal("authority reloaded instead of guarding original observation")
-		}
-		read = true
-		latest, err := store.GetLatestByCriteria(ctx, criteria)
-		if err != nil {
-			return latest, err
-		}
+	retriever := eventstoretest.AfterRead(t, store, nil, func() {
 		deleted := mustAuthEvent(NewAccountDeletedEvent(uuidv7.NewString(), time.Now(), owner, owner, nil))
-		_, err = store.SaveEventsV2(ctx, []eventstore.DomainEvent{deleted}, nil)
-		return latest, err
+		if _, err := store.SaveEventsV2(t.Context(), []eventstore.DomainEvent{deleted}, nil); err != nil {
+			t.Fatal(err)
+		}
 	})
 	err := ChangePasswordCommandHandler(t.Context(), ChangePasswordCommand{UserRegisteredID: owner, CurrentPassword: "secret123", NewPassword: "updated123"}, store, retriever)
 	if !errors.Is(err, eventstore.ErrConflict) || len(resetOutcomeFacts(t, store, PasswordChanged)) != 0 {

@@ -23,7 +23,7 @@ func NewPasswordResetCompletionEventHandler(
 	logger *slog.Logger,
 ) (*PasswordResetCompletionEventHandler, error) {
 	handler := &PasswordResetCompletionEventHandler{saver: saver, retriever: retriever}
-	global, err := eventstore.NewGlobalEventHandler(eventstore.GlobalEventHandlerConfig{Subscriber: subscriber, Checkpointer: checkpointer, Name: PasswordResetCompletionEventHandlerName, Query: eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}}}}}, Logger: logger, MaxEventRetries: -1, HandleEvent: handler.handle})
+	global, err := eventstore.NewGlobalEventHandler(eventstore.GlobalEventHandlerConfig{Subscriber: subscriber, Checkpointer: checkpointer, Name: PasswordResetCompletionEventHandlerName, Query: eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: PasswordChanged}}}}}, Logger: logger, MaxBatchRetries: -1, HandleEvents: eventstore.HandleEach(handler.handle)})
 	if err != nil {
 		return nil, err
 	}

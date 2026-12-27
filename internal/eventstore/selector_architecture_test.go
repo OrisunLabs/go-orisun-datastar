@@ -36,6 +36,11 @@ func TestEventTypeSelectorsUseSharedConstant(t *testing.T) {
 				if err == nil && value == EventTypeField {
 					t.Errorf("%s: envelope selector must use eventstore.EventTypeField", fset.Position(expr.Pos()))
 				}
+				// Events have no envelope ID, so this selector would match nothing and
+				// a retry or collision check built on it would always pass.
+				if err == nil && value == "eventId" {
+					t.Errorf("%s: select an event by the <eventType>Id field of its data", fset.Position(expr.Pos()))
+				}
 			}
 			ast.Inspect(file, func(node ast.Node) bool {
 				switch node := node.(type) {

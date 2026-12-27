@@ -3,9 +3,7 @@ package auth
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"sync/atomic"
 
@@ -57,7 +55,7 @@ func (r *SQLiteProjectionRepository) Processed(ctx context.Context, pos eventsto
 	if err != nil {
 		return "", err
 	}
-	id, err := q.AuthOccurrenceOwner(ctx, stringPtr(fmt.Sprintf("%d/%d", pos.Commit, pos.Prepare)))
+	id, err := q.AuthOccurrenceOwner(ctx, dbsql.AuthOccurrenceOwnerParams{CommitPosition: pos.Commit, PreparePosition: pos.Prepare})
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
@@ -129,12 +127,7 @@ func (r *SQLiteProjectionRepository) Save(ctx context.Context, update Projection
 	if erased {
 		return eventstore.ErrConflict
 	}
-	// Persist only event type and full position as replay evidence.
-	evidence, err := authOccurrenceEvidence(o)
-	if err != nil {
-		return err
-	}
-	input := dbsql.SaveAuthProjectionParams{ID: s.UserID, Name: s.Name, Username: stringPtr(s.Username), Email: s.Email, Image: stringPtr(s.Image), Bio: s.Bio, HeaderImageUrl: s.HeaderImage, EmailVerified: s.EmailVerified, EventPositions: evidence, LastEventCommitPosition: &s.Position.Commit, LastEventPreparePosition: &s.Position.Prepare}
+	input := dbsql.SaveAuthProjectionParams{ID: s.UserID, Name: s.Name, Username: stringPtr(s.Username), Email: s.Email, Image: stringPtr(s.Image), Bio: s.Bio, HeaderImageUrl: s.HeaderImage, EmailVerified: s.EmailVerified, LastEventCommitPosition: &s.Position.Commit, LastEventPreparePosition: &s.Position.Prepare}
 	if s.Verification != nil {
 		input.EmailVerifiedAt = sql.NullTime{Time: s.Verification.At, Valid: true}
 	}
@@ -142,6 +135,9 @@ func (r *SQLiteProjectionRepository) Save(ctx context.Context, update Projection
 		return err
 	}
 	if err := q.SaveAuthCredential(ctx, dbsql.SaveAuthCredentialParams{ID: s.UserID + ":credential", AccountID: s.Email, UserID: s.UserID, Password: stringPtr(s.PasswordHash)}); err != nil {
+		return err
+	}
+	if err := addAuthEventPosition(ctx, q, o); err != nil {
 		return err
 	}
 	if fact != nil {
@@ -176,22 +172,18 @@ func (r *SQLiteProjectionRepository) RecordErased(ctx context.Context, o Occurre
 	if !validAuthID(o.UserID) || o.EventType == "" || o.Position.Commit < 0 || o.Position.Prepare < 0 {
 		return eventstore.ErrInvalidEvent
 	}
-	evidence, err := authOccurrenceEvidence(o)
+	erased, err := q.AuthProjectionErased(ctx, o.UserID)
 	if err != nil {
 		return err
 	}
-	count, err := q.RecordErasedAuthOccurrence(ctx, dbsql.RecordErasedAuthOccurrenceParams{UserID: o.UserID, EventPositions: evidence})
-	if err != nil {
-		return err
-	}
-	if count != 1 {
+	if !erased {
 		return eventstore.ErrNotFound
 	}
-	return nil
+	return addAuthEventPosition(ctx, q, o)
 }
-func authOccurrenceEvidence(o Occurrence) ([]byte, error) {
-	return json.Marshal(map[string]any{fmt.Sprintf("%d/%d", o.Position.Commit, o.Position.Prepare): struct {
-		EventType string              `json:"eventType"`
-		Position  eventstore.Position `json:"position"`
-	}{o.EventType, o.Position}})
+
+// addAuthEventPosition keeps only the event type and full position, so the
+// evidence can outlive an erased account.
+func addAuthEventPosition(ctx context.Context, q *dbsql.Queries, o Occurrence) error {
+	return q.AddAuthEventPosition(ctx, dbsql.AddAuthEventPositionParams{RowKey: o.UserID, CommitPosition: o.Position.Commit, PreparePosition: o.Position.Prepare, EventType: o.EventType})
 }

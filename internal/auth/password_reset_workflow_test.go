@@ -11,7 +11,7 @@ import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 )
 
-func resetWorkflowFixture(t *testing.T) (*eventstore.EmbeddedOrisun, string, string, resetTokenCandidate) {
+func resetWorkflowFixture(t *testing.T) (*eventstore.BoundaryStore, string, string, resetTokenCandidate) {
 	t.Helper()
 	owner, request := uuidv7.NewString(), uuidv7.NewString()
 	key, err := protectedpii.GenerateSubjectDataKey()

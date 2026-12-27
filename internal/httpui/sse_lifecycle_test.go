@@ -3,11 +3,15 @@ package httpui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/viewstore"
 	"github.com/starfederation/datastar-go/datastar"
 )
@@ -39,7 +43,8 @@ func (s *lifecycleStore) Watch(ctx context.Context, _ string, options viewstore.
 	return s.watcher, s.watchErr
 }
 func TestViewStoreStreamCleansUpEveryExit(t *testing.T) {
-	failure := errors.New("failure")
+	// A refresh ends the stream only when trying again cannot help.
+	failure := fmt.Errorf("failure: %w", eventstore.ErrNotFound)
 	for _, phase := range []string{"initial refresh", "watch", "subscribe", "catchup refresh", "decode", "patch", "watch ended", "disconnect"} {
 		t.Run(phase, func(t *testing.T) {
 			parent, cancel := context.WithCancel(t.Context())
@@ -214,5 +219,76 @@ func TestViewStoreStreamWriteFailure(t *testing.T) {
 	})
 	if err == nil || child.Err() == nil || subscription.closes.Load() != 1 {
 		t.Fatal("failed client write leaked stream resources")
+	}
+}
+
+// The browser does not reopen a stream that the server ended, so a refresh that
+// fails for a moment must not end it.
+func TestViewStoreStreamOutlivesFailedRefreshes(t *testing.T) {
+	for name, failing := range map[string][]int{"before the first refresh": {1, 2, 3}, "while following": {2, 3, 4}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			out := httptest.NewRecorder()
+			store := viewstore.NewMemoryStore()
+			finished := errors.New("finished")
+			refreshes, subscribed := 0, false
+			err := streamViewStoreFatMorph(ctx, newSSE(out, httptest.NewRequest("GET", "/stream", nil)), viewStoreFatMorphConfig[int]{
+				Key: "state", Store: store,
+				Refresh: func(ctx context.Context) error {
+					refreshes++
+					if slices.Contains(failing, refreshes) {
+						return errors.New("database is away")
+					}
+					return viewstore.PutState(ctx, store, "state", refreshes)
+				},
+				Subscribe: func(context.Context, func()) (closeableSubscription, error) {
+					subscribed = true
+					if slices.Contains(failing, refreshes) {
+						t.Error("subscribed before a refresh succeeded")
+					}
+					return &lifecycleSubscription{}, nil
+				},
+				Patch: func(_ *datastar.ServerSentEventGenerator, revision int) error {
+					if revision > failing[len(failing)-1] {
+						return finished
+					}
+					return nil
+				},
+			})
+			if !errors.Is(err, finished) || !subscribed {
+				t.Fatalf("stream did not recover: %v after %d refreshes", err, refreshes)
+			}
+			delayed, cleared := strings.Index(out.Body.String(), "Live updates are delayed"), strings.LastIndex(out.Body.String(), `"flashMessage":""`)
+			if delayed < 0 || cleared < delayed {
+				t.Fatalf("notice was not shown and then cleared: %s", out.Body.String())
+			}
+		})
+	}
+}
+
+func TestViewStoreStreamStopsRetryingWhenTheClientLeaves(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- streamViewStoreFatMorph(ctx, nil, viewStoreFatMorphConfig[int]{
+			Key: "state", Store: viewstore.NewMemoryStore(),
+			Refresh: func(context.Context) error { defer cancel(); return errors.New("database is away") },
+		})
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("stream kept retrying")
+	}
+}
+
+func TestRefreshRetryDelayGrowsToALimit(t *testing.T) {
+	if first, second, late := refreshRetryDelay(1), refreshRetryDelay(2), refreshRetryDelay(1000); first != firstRefreshRetry || second != 2*first || late != lastRefreshRetry {
+		t.Fatalf("delays = %s, %s, %s", first, second, late)
 	}
 }

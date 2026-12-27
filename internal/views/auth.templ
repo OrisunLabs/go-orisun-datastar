@@ -97,10 +97,9 @@ templ RegistrationProgressPanel(registrationID string, stage string) {
 			<p>This registration is no longer available.</p>
 			<a class="btn btn-primary w-full" href="/register">Start again</a>
 		} else {
-			<div class="flex items-center gap-3">
-				<span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
-				<p>Your email is verified. We're creating your account.</p>
-			</div>
+			@Working() {
+				Your email is verified. We're creating your account.
+			}
 			<p>We'll take you to sign in as soon as it's ready. You can leave this page open.</p>
 			<a href={ templ.SafeURL("/register/" + registrationID + "/processing") }>Check again</a>
 		}
@@ -126,10 +125,9 @@ templ PasswordResetProgressPanel(authorizationID string, stage string) {
 			<p>This password reset is no longer available.</p>
 			<a class="btn btn-primary w-full" href="/forgot-password">Request another reset</a>
 		} else {
-			<div class="flex items-center gap-3">
-				<span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
-				<p>We're updating your password. You can leave this page open.</p>
-			</div>
+			@Working() {
+				We're updating your password. You can leave this page open.
+			}
 			<a href={ templ.SafeURL("/password-reset/" + authorizationID + "/processing") }>Check again</a>
 		}
 	</div>
@@ -151,10 +149,9 @@ templ AccountDeletionProgressPanel(requestID string, stage string) {
 			<p>Your account has been deleted.</p>
 			<a class="btn btn-primary w-full" href="/login">Return to sign in</a>
 		} else {
-			<div class="flex items-center gap-3">
-				<span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
-				<p>You're signed out. We're deleting your account and its data.</p>
-			</div>
+			@Working() {
+				You're signed out. We're deleting your account and its data.
+			}
 			<p>You can leave this page open while we finish.</p>
 			<a href={ templ.SafeURL("/account-deletion/" + requestID + "/processing") }>Check again</a>
 		}

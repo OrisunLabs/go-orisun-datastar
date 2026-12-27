@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"time"
 
 	"github.com/OrisunLabs/go-orisun-datastar/internal/auth"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/commandclock"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/commandlimits"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 
@@ -23,7 +23,8 @@ type UploadProfileImageCommand struct {
 }
 
 type UploadProfileImageResult struct {
-	URL string
+	URL      string
+	Position eventstore.Position
 }
 
 func UploadProfileImageCommandHandler(ctx context.Context, command UploadProfileImageCommand, saver eventstore.SaverV2, retriever eventstore.LatestRetriever, storage ObjectStore) (UploadProfileImageResult, error) {
@@ -37,9 +38,9 @@ func UploadProfileImageCommandHandler(ctx context.Context, command UploadProfile
 	url := storage.PublicURL(model.key)
 	var event eventstore.DomainEvent
 	if command.Header {
-		event, err = NewProfileHeaderImageUploadedEvent(model.eventID, url, time.Now(), command.UserID, nil)
+		event, err = NewProfileHeaderImageUploadedEvent(model.eventID, url, commandclock.Now(ctx), command.UserID, nil)
 	} else {
-		event, err = NewProfileImageUploadedEvent(model.eventID, url, time.Now(), command.UserID, nil)
+		event, err = NewProfileImageUploadedEvent(model.eventID, url, commandclock.Now(ctx), command.UserID, nil)
 	}
 	if err != nil {
 		return UploadProfileImageResult{}, err
@@ -48,10 +49,11 @@ func UploadProfileImageCommandHandler(ctx context.Context, command UploadProfile
 		return UploadProfileImageResult{}, err
 	}
 
-	if _, err := eventstore.SaveCommandEventsV2(ctx, saver, command.Metadata, []eventstore.DomainEvent{event}, []eventstore.ConsistencyObservation{{Query: model.query, Position: model.position}}); err != nil {
+	saved, err := eventstore.SaveCommandEventsV2(ctx, saver, command.Metadata, []eventstore.DomainEvent{event}, []eventstore.ConsistencyObservation{{Query: model.query, Position: model.position}})
+	if err != nil {
 		return UploadProfileImageResult{}, err
 	}
-	return UploadProfileImageResult{URL: url}, nil
+	return UploadProfileImageResult{URL: url, Position: saved.Position}, nil
 }
 
 type uploadProfileImageContext struct {
