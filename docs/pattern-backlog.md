@@ -60,6 +60,16 @@ a save by its write ID, and a fact by the `<eventType>Id` field of its data.
 The first start removes the ID column from the event files, and older versions
 cannot open them after that. Stop the app and copy `ORISUN_SQLITE_DIR` first.
 
+### Orisun 0.17 storage
+
+Orisun 0.17 upgrades event storage on the first start and older versions cannot
+open it afterwards. Events, positions, write IDs and checkpoints are kept, so read
+models need no rebuild. Stop every process, back up, then start the new version.
+
+- The upgrade from 0.16 only rebuilds indexes.
+- The canceled-read fault described in `sqlite-parity.md` is still present, so the
+  adapter keeps its guard.
+
 ### Event boundaries
 
 A boundary is a separate event log with its own positions. One save, or one
