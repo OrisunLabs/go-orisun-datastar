@@ -67,7 +67,7 @@ func newSQLiteStore(t testing.TB, events ...eventstore.DomainEvent) *eventstore.
 }
 
 // uninterruptedReads finishes a read whose caller has left. Orisun's SQLite
-// backend (still in 0.16) runs COMMIT under the cancelled context, so the
+// backend (still in 0.17) runs COMMIT under the cancelled context, so the
 // connection returns to the pool inside its transaction and every later read on
 // it fails. PostgreSQL rolls back and is not affected.
 type uninterruptedReads struct{ *sqlite.SqliteGetEvents }

@@ -62,6 +62,21 @@ PostgreSQL stores need no data migration: older events keep a hidden ID that rea
 strip. The first start replaces the read functions, and older versions cannot read
 after that. Back up, stop every node, then start the new version.
 
+### Orisun 0.17 storage
+
+Orisun 0.17 upgrades event storage on the first start and older versions cannot
+open it afterwards. Events, positions, write IDs and checkpoints are kept, so read
+models need no rebuild. Stop every process, back up, then start the new version.
+
+- Commits are announced inside the process that made them, over its own embedded
+  NATS, instead of through `LISTEN/NOTIFY`. An event saved by another process, such
+  as `task seed` beside a running server, arrives within about 10 seconds. Set
+  `ORISUN_SUBSCRIPTION_IDLE_THRESHOLD` to shorten that.
+- A transaction left open elsewhere on the server no longer delays events.
+- The upgrade copies each event table and needs about twice its size in free disk
+  space. Grants and triggers added to that table must be applied again, and a view
+  on it must be dropped first.
+
 ### Event boundaries
 
 A boundary is a separate event log with its own positions. One save, or one

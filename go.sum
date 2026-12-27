@@ -13,8 +13,8 @@ github.com/CAFxX/httpcompression v0.0.9 h1:0ue2X8dOLEpxTm8tt+OdHcgA+gbDge0OqFQWG
 github.com/CAFxX/httpcompression v0.0.9/go.mod h1:XX8oPZA+4IDcfZ0A71Hz0mZsv/YJOgYygkFhizVPilM=
 github.com/Microsoft/go-winio v0.6.4 h1:kJF2pamtYCWXf0xAT8sAkwKC0pMl2HYBrRPHAqyUc+g=
 github.com/Microsoft/go-winio v0.6.4/go.mod h1:1xl5JXG4ze/m74GH6Dc4Mwxfc3VL5siRVQjIAlHH07U=
-github.com/OrisunLabs/Orisun v0.16.0 h1:uA8uvcRzKxa+d8dcttk37N9QRSMCGNJHZUygCLTF+Qk=
-github.com/OrisunLabs/Orisun v0.16.0/go.mod h1:BOhpVpszqGHQ4Gl9kIC33HWJ11Gv2Zc6+gw+54zeKq0=
+github.com/OrisunLabs/Orisun v0.17.0 h1:+TZJ4EIqTDQC81+FC1tjTZKTPSHcokHKioJ1H8Eo8MA=
+github.com/OrisunLabs/Orisun v0.17.0/go.mod h1:RzWZZuTUAj6G9fZ6oMgw5zEADCt5qzwPx6tiVsaCHKU=
 github.com/a-h/parse v0.0.42 h1:OUb8soeTG5+mRWieRyS/OyNU7Xl0+4wr4kPKKPa/WUQ=
 github.com/a-h/parse v0.0.42/go.mod h1:X9OHJ1IjgakwZoDSoHYhdtKKD0zXZ2agpoIztPAA95w=
 github.com/a-h/templ v0.3.1118 h1:rZv90g1xVb7ieNz4j5WK6yQePZfsg7j7fVvP8qVmeJI=

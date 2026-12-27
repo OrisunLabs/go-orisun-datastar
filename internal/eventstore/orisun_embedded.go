@@ -96,7 +96,6 @@ func StartEmbeddedOrisun(ctx context.Context, cfg EmbeddedConfig) (*EmbeddedOris
 	appConfig.Postgres.Name = cfg.PostgresDatabase
 	appConfig.Postgres.SSLMode = cfg.PostgresSSLMode
 	appConfig.Postgres.AdminSchema = "admin"
-	appConfig.Postgres.ListenEnabled = true
 	appConfig.Admin.Boundary = "orisun_admin"
 	appConfig.Nats.StoreDir = cfg.NATSStoreDir
 	appConfig.Nats.Port = -1
@@ -156,8 +155,6 @@ func ensureBoundary(ctx context.Context, store *embeddedpg.Store, manifest Manif
 	ticker := time.NewTicker(50 * time.Millisecond)
 	defer ticker.Stop()
 	for {
-		// Orisun hides a new event from this lookup while an older transaction is
-		// open anywhere on the server, so a boundary just created may be missing.
 		boundary, lookupErr := store.GetBoundary(waitCtx, name)
 		if lookupErr == nil {
 			if boundary.Placement.Backend != "postgres" || boundary.Placement.Namespace != "public" {
@@ -172,7 +169,7 @@ func ensureBoundary(ctx context.Context, store *embeddedpg.Store, manifest Manif
 		}
 		select {
 		case <-waitCtx.Done():
-			return fmt.Errorf("wait for event boundary %q (a transaction left open on the server delays it): %w", name, errors.Join(waitCtx.Err(), lookupErr))
+			return fmt.Errorf("wait for event boundary %q: %w", name, errors.Join(waitCtx.Err(), lookupErr))
 		case <-ticker.C:
 		}
 	}

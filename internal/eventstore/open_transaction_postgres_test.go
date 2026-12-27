@@ -11,10 +11,12 @@ import (
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventcatalog"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/eventstore"
 	"github.com/OrisunLabs/go-orisun-datastar/internal/postgres/postgrestest"
+	"github.com/OrisunLabs/go-orisun-datastar/internal/uuidv7"
 )
 
-// Another client's open transaction must delay the first start, not break it.
-func TestOpenBoundaryWaitsForOlderTransaction(t *testing.T) {
+// Another client's open transaction must delay neither a first start nor the
+// delivery of events.
+func TestOpenTransactionDelaysNothing(t *testing.T) {
 	database := postgrestest.Database(t)
 	runtime, err := eventstore.StartEmbeddedOrisun(t.Context(), eventstore.EmbeddedConfig{
 		PostgresHost: database.Host, PostgresPort: strconv.Itoa(int(database.Port)),
@@ -33,21 +35,43 @@ func TestOpenBoundaryWaitsForOlderTransaction(t *testing.T) {
 	if _, err := other.Exec(t.Context(), "BEGIN; SELECT pg_current_xact_id()"); err != nil {
 		t.Fatal(err)
 	}
-	ended := make(chan error, 1)
-	const open = time.Second
-	time.AfterFunc(open, func() {
-		_, err := other.Exec(context.Background(), "ROLLBACK")
-		ended <- err
-	})
-	start := time.Now()
-	if _, err := runtime.OpenBoundary(t.Context(), eventcatalog.Application("app")); err != nil {
+
+	// Shorter than the 10 seconds after which an idle subscription looks for
+	// events by itself.
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	manifest := eventcatalog.Application("app")
+	store, err := runtime.OpenBoundary(ctx, manifest)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := <-ended; err != nil {
+	const eventType = "TodoCreated"
+	received := make(chan eventstore.ResolvedEvent, 1)
+	stopped := make(chan error, 1)
+	go func() {
+		stopped <- store.SubscribeToEvents(ctx, "open-transaction", eventstore.NoEventPosition,
+			eventstore.Query{Criteria: []eventstore.Criterion{{Tags: []eventstore.Tag{{Key: eventstore.EventTypeField, Value: eventType}}}}},
+			func(_ context.Context, event eventstore.ResolvedEvent) error {
+				received <- event
+				return nil
+			})
+	}()
+	id := uuidv7.NewString()
+	if _, err := store.SaveEventsV2(ctx, []eventstore.DomainEvent{{EventType: eventType, Data: map[string]any{"todoCreatedId": id}}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if time.Since(start) < open {
-		t.Fatal("the transaction delayed nothing, so this test proves nothing")
+	select {
+	case event := <-received:
+		if event.Event.Data["todoCreatedId"] != id {
+			t.Fatalf("received %+v", event)
+		}
+	case err := <-stopped:
+		t.Fatalf("subscription ended: %v", err)
+	case <-ctx.Done():
+		t.Fatal("the open transaction held the event back")
+	}
+	if other.PgConn().TxStatus() != 'T' {
+		t.Fatal("the other transaction was not open, so this test proves nothing")
 	}
 }
 
